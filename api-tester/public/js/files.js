@@ -6,6 +6,7 @@
 //   # @extract accessToken -> token     回應 JSON 欄位 → 環境變數
 //   # @auth collection | bearer         集合共用 token / Bearer
 //   # @bodytype json | text | form | none
+//   # @tls verify                       要驗證 HTTPS 憑證（預設略過驗證，curl 會帶 -k）
 // 從 Chrome「Copy as cURL」直接存下來的檔案也能讀。{{變數}} 保持原樣；
 // 要實際執行請用介面上的「curl」按鈕複製已代入變數的版本。
 const qsh = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
@@ -23,6 +24,7 @@ function toCurlFile(t, extra = {}) {
   L.push(meta1('bodytype', t.bodyType));
   if (t.auth.type === 'coll') L.push(meta1('auth', 'collection'));
   if (t.next) L.push(meta1('next', t.next));
+  if (t.insecure === false) L.push(meta1('tls', 'verify'));
   (t.extract || []).filter((x) => x.k || x.v).forEach((x) => L.push(meta1(x.on === false ? 'extract-off' : 'extract', `${x.k} -> ${x.v}`)));
   t.headers.filter((h) => h.on === false && h.k).forEach((h) => L.push(meta1('header-off', `${h.k}: ${h.v}`)));
   t.params.filter((p) => p.on === false && p.k).forEach((p) => L.push(meta1('param-off', `${p.k}=${p.v}`)));
@@ -32,7 +34,7 @@ function toCurlFile(t, extra = {}) {
   let body = '';
   if (t.bodyType === 'json' || t.bodyType === 'text') { body = t.body; if (!has('content-type')) hs.push(['Content-Type', t.bodyType === 'json' ? 'application/json' : 'text/plain']); }
   else if (t.bodyType === 'form') { body = t.form.filter((f) => f.on !== false && f.k).map((f) => encKv(f.k) + '=' + encKv(f.v)).join('&'); if (!has('content-type')) hs.push(['Content-Type', 'application/x-www-form-urlencoded']); }
-  const cmd = [`curl -X ${t.method} ${qsh(t.url.trim())}`];
+  const cmd = [`curl ${t.insecure !== false ? '-k ' : ''}-X ${t.method} ${qsh(t.url.trim())}`];
   hs.forEach(([k, v]) => cmd.push(`-H ${qsh(k + ': ' + v)}`));
   if (t.auth.type === 'basic' && !has('authorization')) cmd.push(`-u ${qsh(t.auth.user + ':' + t.auth.pass)}`);
   if (body) cmd.push(`--data-raw ${qsh(body)}`);
@@ -55,6 +57,8 @@ function fromCurlFile(text, stem = '', fallbackId = '') {
     if (bt === 'text') r.headers = r.headers.filter((h) => !(h.k.toLowerCase() === 'content-type' && h.v === 'text/plain'));
   } else if (bt === 'form' && r.bodyType !== 'form') { r.bodyType = 'form'; r.form = parseForm(r.body || ''); }
   if (r.bodyType === 'form') r.body = ''; // form 的內容在 r.form，body 欄位不使用
+  // 預設略過 HTTPS 憑證驗證（沒寫 -k 的 curl 也一樣）；只有 # @tls verify 才驗證
+  r.insecure = m1('tls') !== 'verify';
   if (m1('auth') === 'collection') r.auth = { type: 'coll', token: '', user: '', pass: '' };
   if (m1('auth') === 'bearer') { // 還原成 Bearer 認證，而不是一個普通的 Authorization header
     const i = r.headers.findIndex((h) => h.k.toLowerCase() === 'authorization' && /^Bearer /.test(h.v));

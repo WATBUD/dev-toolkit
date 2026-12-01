@@ -28,6 +28,7 @@ function parseCurl(text, opts = {}) {
     else if (a === '-b' || a === '--cookie') r.headers.push({ on: true, k: 'Cookie', v: t[++i] || '' });
     else if (a === '-A' || a === '--user-agent') r.headers.push({ on: true, k: 'User-Agent', v: t[++i] || '' });
     else if (a === '-e' || a === '--referer') r.headers.push({ on: true, k: 'Referer', v: t[++i] || '' });
+    else if (a === '-k' || a === '--insecure') r.insecure = true;
     else if (a === '-F' || a === '--form') throw new Error('目前不支援 multipart (-F)');
     else if (/^https?:\/\//i.test(a)) r.url = a;
     else if (a === '--url') r.url = t[++i];
@@ -49,4 +50,4 @@ function parseCurl(text, opts = {}) {
 
 $('#btn-import').onclick = () => dlg(`<h3 style="margin-top:0">匯入 curl</h3><textarea id="d-curl" rows="9" placeholder="貼上整段 curl（支援 Chrome「Copy as cURL」）" style="width:100%"></textarea><div class="row" style="margin-top:10px;justify-content:flex-end"><button value="cancel">取消</button><button class="pri" value="ok">匯入成新分頁</button></div>`, (v) => { if (v !== 'ok') return; try { const r = parseCurl($('#d-curl').value); S.tabs.push(r); S.active = r.id; persist(); all(); } catch (e) { alert(e.message); } });
 const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
-$('#copycurl').onclick = (e) => { if (!cur()) return; const r = build(cur()); let c = `curl -X ${r.method} ${q(r.url)}`; for (const [k, v] of Object.entries(r.headers)) c += ` \\\n  -H ${q(k + ': ' + v)}`; if (r.body) c += ` \\\n  --data-raw ${q(r.body)}`; navigator.clipboard.writeText(c).then(() => { e.target.textContent = '已複製 ✓'; setTimeout(() => (e.target.textContent = 'curl'), 1200); }); };
+$('#copycurl').onclick = (e) => { if (!cur()) return; const r = build(cur()); let c = `curl ${r.insecure !== false ? '-k ' : ''}-X ${r.method} ${q(r.url)}`; for (const [k, v] of Object.entries(r.headers)) c += ` \\\n  -H ${q(k + ': ' + v)}`; if (r.body) c += ` \\\n  --data-raw ${q(r.body)}`; navigator.clipboard.writeText(c).then(() => { e.target.textContent = '已複製 ✓'; setTimeout(() => (e.target.textContent = 'curl'), 1200); }); };

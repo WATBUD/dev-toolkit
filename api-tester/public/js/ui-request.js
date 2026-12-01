@@ -90,6 +90,8 @@ function renderReq() {
     if (t.auth.type === 'bearer') h += `<input data-f="auth.token" value="${esc(t.auth.token)}" placeholder="token（可用 {{token}}）" spellcheck="false" list="vars-dl">`;
     if (t.auth.type === 'coll') h += `<p class="hint">帶入環境變數 <code>{{token}}</code>，header 名稱與前綴看這個請求所屬「集合」的設定（⚙）。收到 401 會自動重跑集合的登入請求並重送一次。${t.collId ? '' : '<br>⚠️ 這個請求還沒存進集合，請先按「儲存」。'}</p>`;
     if (t.auth.type === 'basic') h += `<div class="row"><input data-f="auth.user" value="${esc(t.auth.user)}" placeholder="username" style="flex:1"><input data-f="auth.pass" type="password" value="${esc(t.auth.pass)}" placeholder="password" style="flex:1"></div>`;
+    h += `<label class="row" style="margin-top:14px"><input type="checkbox" data-chk="insecure" ${t.insecure !== false ? 'checked' : ''} style="width:auto"> 略過 HTTPS 憑證驗證（等同 curl <code>-k</code>）</label>`
+      + `<p class="hint">預設勾選，所有請求都不檢查憑證，自簽憑證的測試機也能打。取消勾選就會驗證這個請求的憑證（存檔時寫成 <code># @tls verify</code>）。</p>`;
   }
   $('#reqpane').innerHTML = h;
 }
@@ -98,6 +100,7 @@ $('#reqtabs').onclick = (e) => { const b = e.target.closest('[data-rt]'); if (b)
 $('#reqpane').addEventListener('input', (e) => {
   const t = cur(); if (!t) return; const el = e.target;
   if (el.dataset.kv) { const [k, i, f] = el.dataset.kv.split('.'); t[k][i][f] = f === 'on' ? el.checked : el.value; if (k === 'params') { syncUrlFromParams(t); $('#url').value = t.url; } }
+  else if (el.dataset.chk) t[el.dataset.chk] = el.checked;
   else if (el.dataset.f) setPath(t, el.dataset.f, el.value);
   else if (el.name === 'bt') { t.bodyType = el.value; renderReq(); }
   t.dirty = true; persist(); renderTabs();

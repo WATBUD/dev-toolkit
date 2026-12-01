@@ -14,7 +14,7 @@ async function getPublicKey() {
   const url = sub('{{rsaKeyUrl}}');
   if (/\{\{/.test(url)) throw new Error('沒有公鑰：請先執行取公鑰的請求（Extract 存成 publicKey），或在環境變數設定 rsaKeyUrl');
   if (keyCache[url]) return keyCache[url];
-  const j = await proxy({ url, method: 'GET', headers: { Accept: 'application/json' }, timeoutMs: 15000 });
+  const j = await proxy({ url, method: 'GET', headers: { Accept: 'application/json' }, timeoutMs: 15000, insecure: true });
   if (j.error) throw new Error('取得公鑰失敗：' + j.error);
   if (j.status >= 400) throw new Error('取得公鑰失敗：HTTP ' + j.status);
   let key = '';

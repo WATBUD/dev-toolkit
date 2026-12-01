@@ -81,11 +81,24 @@ export class ServerService {
     this.setupRecordingAdminRoutes();
     this.setupShadowRecording();
 
-    if (!this.config.useLatestResponse) {
-      const handlers = loadProjectHandlers(this.projectId);
+    // useLatestResponse=true 時預設不掛任何 handler（全部轉 upstream）；
+    // 但 project config 的 forceMockPaths 列出的 API 仍固定走 mock
+    const forced = this.forceMockPaths();
+    if (!this.config.useLatestResponse || forced.length) {
+      let handlers = loadProjectHandlers(this.projectId);
+      if (this.config.useLatestResponse) {
+        handlers = handlers.filter((h) => forced.includes(h?.info?.path));
+        console.log(`${this.logTag} 🎛  固定走 mock（不轉 upstream）: ${forced.join(", ")}`);
+      }
       const mainRoutes = new MainRoutes(this.projectId, handlers);
       this.app.use(mainRoutes.getRouter());
     }
+  }
+
+  // project config 可選的 forceMockPaths：MSW 比對用的 path（不含 /api）
+  private forceMockPaths(): string[] {
+    const v = this.config.forceMockPaths;
+    return Array.isArray(v) ? v.filter((x: unknown) => typeof x === "string") : [];
   }
 
   private stripApiPrefix(
@@ -127,7 +140,9 @@ export class ServerService {
       p === "/" ||
       p === "/api-use-count" ||
       p === "/favicon.ico" ||
-      p.startsWith("/__recordings")
+      p.startsWith("/__recordings") ||
+      // 固定走 mock 的 API 不在背景打 upstream（避免送單類 API 在 upstream 建立真的資料）
+      this.forceMockPaths().includes(p)
     );
   }
 

@@ -6,7 +6,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const uid = () => Math.random().toString(36).slice(2, 9);
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
-const blank = () => ({ id: uid(), name: '', method: 'GET', url: '', params: [], headers: [], bodyType: 'none', body: '', form: [], auth: { type: 'none', token: '', user: '', pass: '' }, extract: [], next: '', collId: '', dirty: false, res: null });
+const blank = () => ({ id: uid(), name: '', method: 'GET', url: '', params: [], headers: [], bodyType: 'none', body: '', form: [], auth: { type: 'none', token: '', user: '', pass: '' }, extract: [], next: '', insecure: true, collId: '', dirty: false, res: null });
 const S = {
   tabs: [], active: null, colls: [], hist: [], envs: [], env: '',
   side: 'coll', reqTab: 'params', resTab: 'body', pretty: true, showSec: true, // showSec：「請求」分頁預設顯示機密原值，可取消勾選改成遮罩

@@ -36,6 +36,6 @@ function build(t) {
   if (t.bodyType === 'json') { body = sub(t.body); if (!has('content-type')) headers['Content-Type'] = 'application/json'; }
   else if (t.bodyType === 'text') { body = sub(t.body); if (!has('content-type')) headers['Content-Type'] = 'text/plain'; }
   else if (t.bodyType === 'form') { body = t.form.filter((f) => f.on !== false && f.k).map((f) => encodeURIComponent(sub(f.k)) + '=' + encodeURIComponent(sub(f.v))).join('&'); if (!has('content-type')) headers['Content-Type'] = 'application/x-www-form-urlencoded'; }
-  return { url: sub(t.url.trim()), method: t.method, headers, body };
+  return { url: sub(t.url.trim()), method: t.method, headers, body, insecure: t.insecure !== false };
 }
 

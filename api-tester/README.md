@@ -13,6 +13,7 @@ PORT=6000 npm start  # 換 port
 - **Extract**：請求送出後自動從回應 JSON 擷取欄位存成環境變數（如 `accessToken → token`）
 - **接著執行**：請求成功（且 Extract 都取到）後自動執行同集合的另一個請求，例如取 publicKey 的請求擷取 `data -> publicKey` 後接著執行 Login
 - **集合共用 Auth**：集合 ⚙ 設定登入請求與 token header；請求 Auth 選「集合共用」，收到 401 自動重登一次再重送
+- **預設略過 HTTPS 憑證驗證**（等同 curl `-k`），自簽憑證的測試機也能直接打；個別請求可在 Auth 分頁取消勾選改為驗證
 - 匯入 curl（支援 Chrome「Copy as cURL」）、複製成 curl、集合/環境匯出入 JSON
 - **資料存在本機 `test-data/` 資料夾**（已加入 `.gitignore`），不再依賴瀏覽器儲存，換 port / 換瀏覽器 / 清瀏覽器資料都不會遺失
 
@@ -48,13 +49,14 @@ curl 表達不了的資訊（全部選填）寫在檔案**開頭的註解**，�
 # @auth collection                  集合共用 token（或 bearer）
 # @bodytype json                    json | text | form | none
 # @next AdminInfo                   成功後接著執行同集合的請求
+# @tls verify                       要驗證 HTTPS 憑證（預設不驗證，curl 會帶 -k）
 curl -X POST '{{baseUrl}}/api/AppService/Login' ...
 ```
 
 - 沒有任何註解也可以；請求名稱省略時用檔名
 - **環境是每個集合各自的**：集合標題旁的 🌐 選擇 / 新增這個集合用的環境，✎ 編輯變數（編輯視窗可「⧉ 複製成新環境」或「📋 複製到剪貼簿」，後者不含機密值）；送出請求時用它所屬集合的環境，Extract 也存進那個環境
 - 點集合標題可**展開 / 收合**（狀態存在 `_collection.json`）
-- 側欄可**拖曳**調整請求順序，或按集合上的排序鈕：**A⇅** → A→Z（**A↓**）→ Z→A（**A↑**）→ 還原排序前的順序；順序存在 `<分組>/_collection.json`，不會改動 curl 檔
+- 側欄可**拖曳**調整請求順序，也能拖到**別的集合**（放在請求上 = 插到那個位置，放在集合標題上 = 移到最後，空集合也行；檔案會搬到新資料夾，舊檔進 `.trash/`），或按集合上的排序鈕：**A⇅** → A→Z（**A↓**）→ Z→A（**A↑**）→ 還原排序前的順序；順序存在 `<分組>/_collection.json`，不會改動 curl 檔
 - `{{變數}}` 會原樣保留；要實際執行請用介面上的「curl」按鈕複製已代入變數的版本
 - 位置可用 `DATA_DIR=/path npm start` 指定；資料夾權限 700、檔案 600
 - **只有「有未存變更」的檔案才會被寫入**：你手動編輯、介面沒動到的檔案不會被覆蓋
@@ -103,5 +105,5 @@ npm test             # 零依賴，使用 Node 內建的 node --test
 
 ## 限制
 - 不支援 multipart 檔案上傳（`-F`）
-- 不處理自簽憑證（https 驗證失敗會回錯誤）
+- 預設不驗證 HTTPS 憑證：方便打自簽憑證的測試機，但也代表無法發現連線被攔截；打正式環境或公開網路上的 API 時，建議在該請求的 Auth 分頁取消「略過 HTTPS 憑證驗證」。能拿到 CA 憑證檔的話，可用 `NODE_EXTRA_CA_CERTS=/path/ca.pem npm start` 讓驗證通過
 - 單次回應上限 50MB、逾時 30 秒

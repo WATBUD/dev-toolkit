@@ -1,6 +1,8 @@
 // API 測試工具：靜態頁面 + /proxy 轉發。零依賴，Node >= 18。
 // 瀏覽器只打同源的 /proxy，由這支 server 代為發出真正請求，因此不受 CORS 限制。
 const http = require("http");
+const https = require("https");
+const zlib = require("zlib");
 const fs = require("fs");
 const crypto = require("crypto");
 const path = require("path");
@@ -161,6 +163,51 @@ async function handleStorePut(req, res) {
   } catch (e) { send(res, 500, { error: "寫入失敗：" + e.message }); }
 }
 
+// curl -k：只有標了「略過憑證驗證」的請求走這裡，用 https.request 關掉憑證檢查（只影響這一個請求，其他請求照常驗證）。
+// 內建 fetch 無法逐請求關閉驗證，所以自己處理轉址與解壓縮，回傳和 fetch 一樣用得到的欄位。
+const CERT_ERR = /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER|ERR_TLS_CERT_ALTNAME/;
+function insecureFetch(url, init, hops = 0) {
+  return new Promise((resolve, reject) => {
+    const lib = url.protocol === "https:" ? https : http;
+    const rq = lib.request(url, { method: init.method, headers: init.headers, rejectUnauthorized: false, signal: init.signal,
+      // 有些後台（或前面的 proxy）回應同時帶 Content-Length 和 Transfer-Encoding，Node 預設會拒收（Parse Error）；
+      // 這裡和瀏覽器、curl 一樣寬鬆解析，以 Transfer-Encoding 為準
+      insecureHTTPParser: true }, (r) => {
+      const st = r.statusCode;
+      if (init.redirect === "follow" && [301, 302, 303, 307, 308].includes(st) && r.headers.location) {
+        r.resume();
+        if (hops >= 20) return reject(new Error("轉址次數過多"));
+        const next = new URL(r.headers.location, url);
+        const keep = st === 307 || st === 308 || (st !== 303 && init.method === "HEAD");
+        const ni = { ...init, method: keep ? init.method : (init.method === "HEAD" ? "HEAD" : "GET"), body: keep ? init.body : undefined };
+        if (!keep) ni.headers = Object.fromEntries(Object.entries(init.headers).filter(([k]) => !/^content-/i.test(k)));
+        return insecureFetch(next, ni, hops + 1).then(resolve, reject);
+      }
+      const chunks = []; let n = 0;
+      r.on("data", (c) => { n += c.length; if (n > MAX_RES_BODY) { r.destroy(new Error("回應超過 50MB 上限")); } else chunks.push(c); });
+      r.on("error", reject);
+      r.on("end", () => {
+        let buf = Buffer.concat(chunks);
+        const enc = String(r.headers["content-encoding"] || "").toLowerCase().trim();
+        try {
+          if (enc === "gzip" || enc === "x-gzip") buf = zlib.gunzipSync(buf);
+          else if (enc === "deflate") buf = zlib.inflateSync(buf);
+          else if (enc === "br") buf = zlib.brotliDecompressSync(buf);
+        } catch {}
+        const hdrs = []; const cookies = [];
+        for (let i = 0; i < r.rawHeaders.length; i += 2) {
+          const k = r.rawHeaders[i].toLowerCase(), v = r.rawHeaders[i + 1];
+          if (k === "set-cookie") cookies.push(v); else hdrs.push([k, v]);
+        }
+        resolve({ status: st, statusText: r.statusMessage || "", url: url.toString(), hdrs, cookies, buf, ct: r.headers["content-type"] || "" });
+      });
+    });
+    rq.on("error", reject);
+    if (init.body != null) rq.write(init.body);
+    rq.end();
+  });
+}
+
 async function handleProxy(req, res) {
   if (!guard(req, res)) return;
   let p;
@@ -187,17 +234,22 @@ async function handleProxy(req, res) {
 
   const t0 = Date.now();
   try {
-    const r = await fetch(url, init);
+    let r;
+    if (p.insecure) r = await insecureFetch(url, init);
+    else {
+      const f = await fetch(url, init);
+      const hdrs = []; f.headers.forEach((v, k) => { if (k !== "set-cookie") hdrs.push([k, v]); });
+      r = { status: f.status, statusText: f.statusText, url: f.url, hdrs, cookies: typeof f.headers.getSetCookie === "function" ? f.headers.getSetCookie() : [],
+        buf: Buffer.from(await f.arrayBuffer()), ct: f.headers.get("content-type") || "" };
+    }
     const ttfb = Date.now() - t0;
-    const buf = Buffer.from(await r.arrayBuffer());
+    const buf = r.buf;
     if (buf.length > MAX_RES_BODY) return send(res, 502, { error: "回應超過 50MB 上限" });
-    const ct = r.headers.get("content-type") || "";
+    const ct = r.ct;
     const isText = !ct || TEXT_RE.test(ct);
-    const hdrs = [];
-    r.headers.forEach((v, k) => { if (k !== "set-cookie") hdrs.push([k, v]); });
-    const cookies = typeof r.headers.getSetCookie === "function" ? r.headers.getSetCookie() : [];
+    const hdrs = r.hdrs, cookies = r.cookies;
     send(res, 200, {
-      status: r.status, statusText: r.statusText, url: r.url, headers: hdrs, cookies,
+      status: r.status, statusText: r.statusText, url: r.url, headers: hdrs, cookies, insecure: !!p.insecure,
       size: buf.length, timeMs: Date.now() - t0, ttfbMs: ttfb, isText,
       body: isText ? buf.toString("utf8") : buf.toString("base64"), contentType: ct,
       sent: { method, url: url.toString(), headers }, // 實際送出的請求（含自動補上的 User-Agent），前端「請求」分頁顯示用
@@ -205,7 +257,8 @@ async function handleProxy(req, res) {
   } catch (e) {
     const aborted = e && e.name === "AbortError";
     const cause = e && e.cause && (e.cause.code || e.cause.message);
-    send(res, 502, { error: aborted ? `逾時（${timeoutMs} ms）` : `${e.message}${cause ? " — " + cause : ""}`, timeMs: Date.now() - t0, sent: { method, url: url.toString(), headers } });
+    const certHint = !p.insecure && CERT_ERR.test(String(cause || e.message)) ? "（這台主機的 HTTPS 憑證無法驗證，例如自簽憑證。這個請求取消了「略過 HTTPS 憑證驗證」，到 Auth 分頁勾回來即可）" : "";
+    send(res, 502, { error: aborted ? `逾時（${timeoutMs} ms）` : `${e.message}${cause ? " — " + cause : ""}${certHint}`, timeMs: Date.now() - t0, sent: { method, url: url.toString(), headers } });
   } finally { clearTimeout(timer); }
 }
 

@@ -45,15 +45,17 @@ function renderSide() {
     sb.innerHTML = `<div class="row" style="margin-bottom:6px"><button id="newcoll">＋ 新集合</button><button id="expall">匯出</button><button id="impall">匯入</button></div>` +
       (S.colls.length ? '' : '<span class="hint">按「儲存」把請求放進集合</span>') +
       S.colls.map((c) => `<div class="coll"><div class="ch" data-toggle="${c.id}" title="點擊展開 / 收合"><span class="tw">${c.collapsed ? '▸' : '▾'}</span><span class="cn">${c.collapsed ? '📁' : '📂'} ${esc(c.name)} <span class="hint">${c.items.length}</span></span><button class="ghost sortbtn ${c.sort === 'asc' || c.sort === 'desc' ? 'on' : ''}" data-sort="${c.id}" title="${({ asc: '目前 A→Z，再按改成 Z→A', desc: '目前 Z→A，再按還原原本順序' })[c.sort] || '依名稱排序（A→Z）'}">${({ asc: 'A↓', desc: 'A↑' })[c.sort] || 'A⇅'}</button><button class="ghost envbtn" data-envpick="${c.id}" title="這個集合用的環境（點擊切換 / 新增）">🌐 ${esc((S.envs.find((e) => e.id === c.env) || {}).name || '無環境')}</button><button class="ghost" data-envedit="${c.id}" title="編輯這個集合的環境">✎</button><button class="ghost" data-rc="${c.id}" title="集合設定">⚙</button><button class="ghost" data-dc="${c.id}" title="刪除集合">✕</button></div>` +
-        (c.collapsed ? '' : c.items.map((it) => `<div class="item" draggable="true" data-dnd="${c.id}|${it.id}" data-i="${c.id}|${it.id}" title="拖曳可調整順序"><span class="grip">⋮⋮</span><span class="mt ${it.method}">${it.method}</span><span class="n">${esc(it.name || it.url)}</span><button class="ghost" data-di="${c.id}|${it.id}">✕</button></div>`).join('')) + '</div>').join('');
+        (c.collapsed ? '' : c.items.map((it) => `<div class="item" draggable="true" data-dnd="${c.id}|${it.id}" data-i="${c.id}|${it.id}" title="拖曳可調整順序，或拖到別的集合"><span class="grip">⋮⋮</span><span class="mt ${it.method}">${it.method}</span><span class="n">${esc(it.name || it.url)}</span><button class="ghost" data-di="${c.id}|${it.id}">✕</button></div>`).join('')) + '</div>').join('');
   }
 }
 document.querySelector('.stabs').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) { S.side = b.dataset.s; renderSide(); } };
-// 拖曳排序：只在同一個集合內移動；放在目標的上半部 = 插到它前面，下半部 = 插到它後面
+// 拖曳排序：放在請求的上半部 = 插到它前面，下半部 = 插到它後面；可以拖到別的集合。
+// 放在集合標題上 = 移到那個集合的最後（空集合、收合的集合也能放）。
 let dragInfo = null;
 (() => {
   const sb = $('#sbody');
-  const clear = () => sb.querySelectorAll('.drop-before,.drop-after').forEach((n) => n.classList.remove('drop-before', 'drop-after'));
+  const clear = () => sb.querySelectorAll('.drop-before,.drop-after,.drop-into').forEach((n) => n.classList.remove('drop-before', 'drop-after', 'drop-into'));
+  const target = (e) => e.target.closest('.item[data-dnd]') || e.target.closest('.ch[data-toggle]');
   sb.addEventListener('dragstart', (e) => {
     const it = e.target.closest('.item[data-dnd]'); if (!it) return;
     const [c, i] = it.dataset.dnd.split('|'); dragInfo = { c, i }; it.classList.add('dragging');
@@ -61,19 +63,30 @@ let dragInfo = null;
   });
   sb.addEventListener('dragend', () => { dragInfo = null; clear(); sb.querySelectorAll('.dragging').forEach((n) => n.classList.remove('dragging')); });
   sb.addEventListener('dragover', (e) => {
-    const it = e.target.closest('.item[data-dnd]'); if (!it || !dragInfo || it.dataset.dnd.split('|')[0] !== dragInfo.c) return;
-    e.preventDefault(); e.dataTransfer.dropEffect = 'move';
-    const r = it.getBoundingClientRect(); clear(); it.classList.add(e.clientY > r.top + r.height / 2 ? 'drop-after' : 'drop-before');
+    const el = target(e); if (!el || !dragInfo) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move'; clear();
+    if (el.classList.contains('ch')) { el.classList.add('drop-into'); return; }
+    const r = el.getBoundingClientRect(); el.classList.add(e.clientY > r.top + r.height / 2 ? 'drop-after' : 'drop-before');
   });
   sb.addEventListener('drop', (e) => {
-    const it = e.target.closest('.item[data-dnd]'); if (!it || !dragInfo) return;
+    const el = target(e); if (!el || !dragInfo) return;
     e.preventDefault(); clear();
-    const [c, tid] = it.dataset.dnd.split('|'); if (c !== dragInfo.c || tid === dragInfo.i) return;
-    const co = S.colls.find((k) => k.id === c); if (!co) return;
-    const from = co.items.findIndex((k) => k.id === dragInfo.i); if (from < 0) return;
-    const [moved] = co.items.splice(from, 1);
-    let to = co.items.findIndex((k) => k.id === tid); const r = it.getBoundingClientRect(); if (e.clientY > r.top + r.height / 2) to++;
-    co.items.splice(to, 0, moved); co.sort = undefined; co.manual = undefined; persist(); renderSide();
+    const onHead = el.classList.contains('ch');
+    const [c, tid] = onHead ? [el.dataset.toggle, null] : el.dataset.dnd.split('|');
+    if (tid === dragInfo.i) return;
+    const src = S.colls.find((k) => k.id === dragInfo.c), dst = S.colls.find((k) => k.id === c); if (!src || !dst) return;
+    const from = src.items.findIndex((k) => k.id === dragInfo.i); if (from < 0) return;
+    if (onHead && src === dst) return; // 拖到自己集合的標題：不動
+    const [moved] = src.items.splice(from, 1);
+    let to = dst.items.length;
+    if (!onHead) { to = dst.items.findIndex((k) => k.id === tid); const r = el.getBoundingClientRect(); if (e.clientY > r.top + r.height / 2) to++; }
+    if (src !== dst) {
+      moved.collId = dst.id;
+      FILE_OF.delete(moved.id); // 在新資料夾重新取不重複的檔名，舊檔會照常移到 .trash/
+      const tab = S.tabs.find((t) => t.id === moved.id); if (tab) tab.collId = dst.id;
+      src.sort = undefined; src.manual = undefined;
+    }
+    dst.items.splice(to, 0, moved); dst.sort = undefined; dst.manual = undefined; persist(); renderSide();
   });
 })();
 const open = (req) => { const ex = S.tabs.find((t) => t.id === req.id); if (ex) { S.active = ex.id; } else { S.tabs.push({ ...JSON.parse(JSON.stringify(req)), dirty: false, res: null }); S.active = req.id; } all(); };

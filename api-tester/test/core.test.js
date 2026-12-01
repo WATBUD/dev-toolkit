@@ -47,6 +47,21 @@ test("parseCurl：{{baseUrl}} 這種變數網址也能當 URL", () => {
   assert.equal(js(`parseCurl("curl -X GET '{{baseUrl}}/api/Me'")`).url, "{{baseUrl}}/api/Me");
 });
 
+test("HTTPS 憑證：預設略過（-k），取消後存成 # @tls verify，讀回都保留", () => {
+  assert.equal(js(`blank().insecure`), true);
+  assert.equal(js(`parseCurl("curl 'https://h/a'").insecure`), true);
+  assert.equal(js(`fromCurlFile("curl 'https://h/a'\\n", "a").req.insecure`), true); // 沒寫 -k 的 curl 也略過
+  const on = js(`toCurlFile({ ...blank(), url: "https://h/a" })`);
+  assert.match(on, /\ncurl -k -X GET /);
+  assert.equal(js(`fromCurlFile(${JSON.stringify(on)}, "a").req.insecure`), true);
+  const off = js(`toCurlFile({ ...blank(), url: "https://h/a", insecure: false })`);
+  assert.match(off, /# @tls verify\n/);
+  assert.doesNotMatch(off, / -k /);
+  assert.equal(js(`fromCurlFile(${JSON.stringify(off)}, "a").req.insecure`), false);
+  assert.equal(js(`build({ ...blank(), url: "https://h/a" }).insecure`), true);
+  assert.equal(js(`build({ ...blank(), url: "https://h/a", insecure: false }).insecure`), false);
+});
+
 test("parseCurl：x-www-form-urlencoded 解成表單欄位", () => {
   const r = js(`parseCurl("curl 'http://h/f' -H 'Content-Type: application/x-www-form-urlencoded' --data-raw 'a%20b=c%26d&k=%C3%BC'")`);
   assert.equal(r.bodyType, "form");
@@ -120,4 +135,16 @@ test("buildFiles ⇄ fromFiles：集合、順序、排序狀態、收合、環�
   assert.deepEqual(c.items.map((i) => i.name), ["A", "B"]);
   assert.deepEqual(js(`Object.keys(unparsed)`), ["bo/壞掉.curl"]);
   run(`S.colls = []; unparsed = {};`);
+});
+
+test("請求移到別的集合：檔案改存到新資料夾，同名時取不重複檔名，不覆蓋原有檔案", () => {
+  run(`unparsed = {}; FILE_OF.clear(); DIR_OF.clear(); S.hist = [];
+       S.colls = [{ id: "c1", name: "bo", items: [{ ...blank(), id: "r1", name: "Login", url: "http://h/a" }] },
+                  { id: "c2", name: "stg2", items: [{ ...blank(), id: "r2", name: "Login", url: "http://h/b" }] }];
+       buildFiles();
+       const m = S.colls[0].items.splice(0, 1)[0]; m.collId = "c2"; FILE_OF.delete(m.id); S.colls[1].items.push(m);`);
+  const files = js(`buildFiles()`);
+  assert.deepEqual(Object.keys(files).filter((f) => f.endsWith(".curl")).sort(), ["stg2/Login (2).curl", "stg2/Login.curl"]);
+  assert.match(files["stg2/Login.curl"], /http:\/\/h\/b/); // 原本的檔案沒被蓋掉
+  run(`S.colls = []; FILE_OF.clear(); DIR_OF.clear();`);
 });
