@@ -29,24 +29,22 @@ export class FileGenerator {
 
   private template(name: string, method: string, routePath: string): string {
     return `import { http, HttpResponse } from 'msw'
-import ${name}Response from './normal.json'
-import lastRealResponse from './last-real.json';
+import mockResponse from './mock.json';
 import { apiExperimentConfig } from '../_config';
 
 // 由 mock server 自動生成（第一次錄到 ${routePath} 時）。
-// normal.json 是當下錄到的快照，可以自由修改；要回放最新錄製請看 last-real.json。
+// mock.json 是指定的假資料：這支 API 在 mockPaths 裡、且 useMockResponse=true 時回它。
 export const ${name}Handler = [
   http.${method}('${routePath}', () => {
     if (apiExperimentConfig.useMockResponse) {
-      return HttpResponse.json(lastRealResponse);
+      return HttpResponse.json(mockResponse);
     }
-    return HttpResponse.json(${name}Response);
   })
 ]
 `;
   }
 
-  // 錄到新 endpoint 時生一份 handler：<folder>/<folder>.ts + normal.json 快照。
+  // 錄到新 endpoint 時生一份 handler：<folder>/<folder>.ts + mock.json（初始內容 = 這次的回應）。
   // 已存在的 .ts 一律不覆蓋（手寫邏輯優先）。
   public generateHandler(input: GenerateHandlerInput): GenerateResult {
     const folder = urlToFolderName(input.folderUrl) || 'root';
@@ -62,12 +60,9 @@ export const ${name}Handler = [
 
     this.ensureDir(dir);
 
-    // handler 用靜態 import，這兩支缺檔會讓整個 module 載入失敗。
-    const body = input.body ?? {};
-    for (const f of ['normal.json', 'last-real.json']) {
-      const fp = path.join(dir, f);
-      if (!fs.existsSync(fp)) fs.writeFileSync(fp, JSON.stringify(body, null, 2));
-    }
+    // handler 用靜態 import，缺檔會讓整個 module 載入失敗。
+    const mockPath = path.join(dir, 'mock.json');
+    if (!fs.existsSync(mockPath)) fs.writeFileSync(mockPath, JSON.stringify(input.body ?? {}, null, 2));
 
     fs.writeFileSync(handlerPath, this.template(name, input.method.toLowerCase(), routePath));
     return { created: true, dir, handlerFile };

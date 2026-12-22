@@ -36,7 +36,7 @@ if (fs.existsSync(envPath)) {
   });
 }
 
-// 補 last-real.json 占位：handler 用靜態 import，缺檔會讓 module 載入失敗。
+// 補 mock.json 占位：handler 用靜態 import，缺檔會讓 module 載入失敗。
 function ensureLatestPlaceholders(projectId: string): void {
   const projectDir = path.join(__dirname, "mocks", projectId);
   if (!fs.existsSync(projectDir)) return;
@@ -45,10 +45,10 @@ function ensureLatestPlaceholders(projectId: string): void {
     const dir = path.join(projectDir, entry.name);
     const hasHandler = fs.readdirSync(dir).some((f) => f.endsWith(".ts"));
     if (!hasHandler) continue;
-    const latest = path.join(dir, "last-real.json");
+    const latest = path.join(dir, "mock.json");
     if (!fs.existsSync(latest)) {
       fs.writeFileSync(latest, "{}\n");
-      console.log(`[Bootstrap][${projectId}] 建立空 last-real.json: ${entry.name}`);
+      console.log(`[Bootstrap][${projectId}] 建立空 mock.json: ${entry.name}`);
     }
   }
 }

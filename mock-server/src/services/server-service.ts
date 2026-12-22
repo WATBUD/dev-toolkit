@@ -195,7 +195,7 @@ export class ServerService {
 
   private setupRecordingFallback(): void {
     this.app.use((req: Request, res: Response, next: NextFunction) => {
-      // 有後端時一律問後端；沒後端（純 mock）時，沒 handler 的 API 回錄到的 last-real.json
+      // 有後端時一律問後端；沒後端（純 mock）時，沒 handler 的 API 回 mock.json
       if (this.targetUrl) {
         next();
         return;
@@ -366,7 +366,7 @@ export class ServerService {
                   ).toString();
                   const isJson = contentType.includes("application/json");
                   this.logUpstream(req, status, isJson ? "" : `非 JSON (${contentType})，不錄製`);
-                  // 側錄所有 JSON 回應（含錯誤）；last-real.json 只在 HTTP < 400 時更新（RecordingService 處理）
+                  // 側錄所有 JSON 回應（含錯誤）；mock.json 只在還是空的時候才用它填（RecordingService 處理）
                   if (isJson && buffer && buffer.length > 0) {
                     try {
                       const body = JSON.parse(buffer.toString("utf8"));

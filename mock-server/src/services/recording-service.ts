@@ -6,7 +6,9 @@ import { urlToFolderName, stripQuery } from '../utils/path-utils';
 //   <API 資料夾>/YYYY-MM-DD/HHmmss.json   （本機時間；同一秒有第二筆時加 -2、-3…）
 // 檔案內容 = 請求資訊 + 回應 body（見 RecordingFile）。mock 模式在 _config.ts 的 scenarios
 // 填 "2026-12-22/153012" 就會回這個檔的 body。
-// 另外仍會更新 <API 資料夾>/last-real.json（只放 body、只在 HTTP < 400 時更新），給走假資料的 handler 用（useMockResponse=true 時預設回它）。
+// <API 資料夾>/mock.json 是你指定的假資料（useMockResponse=true 時 handler 回它），側錄不會覆蓋它；
+// 只有它還不存在或還是空的占位 {} 時，才用第一筆成功（HTTP < 400）的回應當初始內容。
+// 要換內容：直接改 mock.json，或在 /__logs 點開側錄檔按「設為 mock」。
 
 export const RECORDING_MARK = '__recording';
 
@@ -119,12 +121,25 @@ export class RecordingService {
         body,
       };
       fs.writeFileSync(path.join(dayDir, `${name}.json`), JSON.stringify(file, null, 2));
-      if (status < 400) fs.writeFileSync(path.join(apiDir, 'last-real.json'), JSON.stringify(body, null, 2));
+      if (status < 400 && this.isEmptyMock(path.join(apiDir, 'mock.json'))) {
+        fs.writeFileSync(path.join(apiDir, 'mock.json'), JSON.stringify(body, null, 2));
+      }
       this.cleanupOldDays();
       return `${this.folderOf(urlPath)}/${day}/${name}`;
     } catch (err) {
       console.error(`[Recording] 儲存失敗 ${method} ${urlPath}:`, err);
       return null;
+    }
+  }
+
+  // mock.json 不存在或還是占位的 {} → 可以用側錄填初始內容
+  private isEmptyMock(file: string): boolean {
+    if (!fs.existsSync(file)) return true;
+    try {
+      const v = JSON.parse(fs.readFileSync(file, 'utf-8'));
+      return v === null || (typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0);
+    } catch {
+      return false; // 格式壞掉的不要動，留給人修
     }
   }
 
@@ -153,9 +168,9 @@ export class RecordingService {
     if (removed) console.log(`[Recording] 已清掉 ${keep} 天前的側錄：${removed} 個日期資料夾`);
   }
 
-  // Fallback when no MSW handler matched: serve <folder>/last-real.json if it exists.
+  // Fallback when no MSW handler matched: serve <folder>/mock.json if it exists.
   public getActiveResponse(_method: string, urlPath: string): any | null {
-    const filePath = path.join(this.dirFor(urlPath), 'last-real.json');
+    const filePath = path.join(this.dirFor(urlPath), 'mock.json');
     if (!fs.existsSync(filePath)) return null;
     try {
       return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
@@ -166,9 +181,9 @@ export class RecordingService {
   }
 
   // GET /__recordings：每個 API 的側錄數量與最新一筆（填進 scenarios 用的名稱）
-  public listPaths(): Array<{ folder: string; count: number; newest: string | null; hasLastReal: boolean }> {
+  public listPaths(): Array<{ folder: string; count: number; newest: string | null; hasMock: boolean }> {
     if (!fs.existsSync(this.mocksDir)) return [];
-    const items: Array<{ folder: string; count: number; newest: string | null; hasLastReal: boolean }> = [];
+    const items: Array<{ folder: string; count: number; newest: string | null; hasMock: boolean }> = [];
     for (const entry of fs.readdirSync(this.mocksDir, { withFileTypes: true })) {
       if (!entry.isDirectory() || entry.name.startsWith('_')) continue;
       const apiDir = path.join(this.mocksDir, entry.name);
@@ -178,10 +193,10 @@ export class RecordingService {
           if (f.endsWith('.json')) names.push(`${day}/${f.slice(0, -5)}`);
         }
       }
-      const hasLastReal = fs.existsSync(path.join(apiDir, 'last-real.json'));
-      if (!names.length && !hasLastReal) continue;
+      const hasMock = fs.existsSync(path.join(apiDir, 'mock.json'));
+      if (!names.length && !hasMock) continue;
       names.sort();
-      items.push({ folder: entry.name, count: names.length, newest: names[names.length - 1] ?? null, hasLastReal });
+      items.push({ folder: entry.name, count: names.length, newest: names[names.length - 1] ?? null, hasMock });
     }
     return items;
   }

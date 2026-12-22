@@ -107,6 +107,7 @@
       <code id="dName"></code>
       <button id="dCopy" title="複製填進 _config.ts scenarios 的名稱">複製名稱</button>
       <button class="ic" id="dCopyJson" title="複製 JSON"></button>
+      <button id="dPin" title="把這筆的 body 存成這支 API 的 mock.json（useMockResponse=true 時回它）">設為 mock</button>
       <button id="dBody">只看 body</button>
       <button id="dClose">關閉</button>
     </div>
@@ -347,6 +348,19 @@
   });
   $("dCopyJson").onclick = () => { if (curJson !== null) copyText($("dCopyJson"), JSON.stringify(curJson, null, 2)); };
   $("dClose").onclick = () => { $("detail").hidden = true; };
+  $("dPin").onclick = async () => {
+    if (!cur) return;
+    const api = cur.p.split("/")[0];
+    if (!confirm(`把這筆存成 ${api}/mock.json？\n原本的 mock.json 會被取代，mock-server 會自動重啟。`)) return;
+    const r = await fetch("/__recordings/pin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project: cur.project, path: cur.p }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { $("dPin").textContent = "已設為 mock"; setTimeout(() => ($("dPin").textContent = "設為 mock"), 2000); }
+    else alert(`失敗：${j.error || r.status}`);
+  };
   $("dBody").onclick = () => {
     bodyOnly = !bodyOnly;
     $("dBody").classList.toggle("on", bodyOnly);
