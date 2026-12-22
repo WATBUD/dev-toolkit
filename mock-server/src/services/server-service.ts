@@ -82,10 +82,13 @@ export class ServerService {
     this.setupRecordingAdminRoutes();
 
     // 預設每支 API 都轉給真正的後端（TARGET_URL）；
-    // 只有 project config 的 mockPaths 列出的 API 才掛 handler 回假資料。
+    // useMockResponse=true 時，project config 的 mockPaths 列出的 API 才掛 handler 回假資料；false = 一律轉後端。
     // 沒設 TARGET_URL 時沒有後端可問，全部 handler 都掛上（純 mock）。
     let handlers = loadProjectHandlers(this.projectId);
-    if (this.targetUrl) {
+    if (this.targetUrl && !this.config.useMockResponse) {
+      handlers = [];
+      console.log(`${this.logTag} 🌐 useMockResponse=false：全部 API 轉真正的後端（不管 mockPaths）`);
+    } else if (this.targetUrl) {
       const mock = this.mockPaths();
       handlers = handlers.filter((h) => mock.includes(h?.info?.path));
       console.log(
@@ -192,7 +195,7 @@ export class ServerService {
 
   private setupRecordingFallback(): void {
     this.app.use((req: Request, res: Response, next: NextFunction) => {
-      // 有後端時一律問後端；沒後端（純 mock）時，沒 handler 的 API 回錄到的 latest.json
+      // 有後端時一律問後端；沒後端（純 mock）時，沒 handler 的 API 回錄到的 last-real.json
       if (this.targetUrl) {
         next();
         return;
@@ -363,7 +366,7 @@ export class ServerService {
                   ).toString();
                   const isJson = contentType.includes("application/json");
                   this.logUpstream(req, status, isJson ? "" : `非 JSON (${contentType})，不錄製`);
-                  // 側錄所有 JSON 回應（含錯誤）；latest.json 只在 HTTP < 400 時更新（RecordingService 處理）
+                  // 側錄所有 JSON 回應（含錯誤）；last-real.json 只在 HTTP < 400 時更新（RecordingService 處理）
                   if (isJson && buffer && buffer.length > 0) {
                     try {
                       const body = JSON.parse(buffer.toString("utf8"));

@@ -30,15 +30,15 @@ export class FileGenerator {
   private template(name: string, method: string, routePath: string): string {
     return `import { http, HttpResponse } from 'msw'
 import ${name}Response from './normal.json'
-import latestResponse from './latest.json';
+import lastRealResponse from './last-real.json';
 import { apiExperimentConfig } from '../_config';
 
 // 由 mock server 自動生成（第一次錄到 ${routePath} 時）。
-// normal.json 是當下錄到的快照，可以自由修改；要回放最新錄製請看 latest.json。
+// normal.json 是當下錄到的快照，可以自由修改；要回放最新錄製請看 last-real.json。
 export const ${name}Handler = [
   http.${method}('${routePath}', () => {
-    if (apiExperimentConfig.useLatestResponse) {
-      return HttpResponse.json(latestResponse);
+    if (apiExperimentConfig.useMockResponse) {
+      return HttpResponse.json(lastRealResponse);
     }
     return HttpResponse.json(${name}Response);
   })
@@ -64,7 +64,7 @@ export const ${name}Handler = [
 
     // handler 用靜態 import，這兩支缺檔會讓整個 module 載入失敗。
     const body = input.body ?? {};
-    for (const f of ['normal.json', 'latest.json']) {
+    for (const f of ['normal.json', 'last-real.json']) {
       const fp = path.join(dir, f);
       if (!fs.existsSync(fp)) fs.writeFileSync(fp, JSON.stringify(body, null, 2));
     }

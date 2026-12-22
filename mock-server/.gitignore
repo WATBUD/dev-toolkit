@@ -61,7 +61,7 @@ build-info.json
 reload-trigger
 
 # mock 錄製產出,各自跑各自的,不進 repo
-**/latest.json
+**/last-real.json
 # 側錄檔：<API 資料夾>/YYYY-MM-DD/*.json
 /src/mocks/**/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
 
