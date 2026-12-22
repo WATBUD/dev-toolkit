@@ -1,6 +1,6 @@
 import cors from 'cors';
 import express, { Application, RequestHandler } from 'express';
-import { redact } from '../services/recording-service';
+import { redact, maskHeaders } from '../services/recording-service';
 
 export function setupMiddleware(app: Application): void {
   // CORS 設定
@@ -37,18 +37,9 @@ export function setupApiTracking(app: Application, logTag = ""): { apiUseCount: 
 
 // 每個請求用分隔線包起來：收到時印 ---- #編號 方法 URL ---- + headers + payload，回完印 ---- #編號 end <- 狀態碼 (耗時) ----
 // Authorization / Cookie 之類只印長度，payload 裡的密碼 / token 換成 ***。
-const SECRET_HEADER = /authorization|cookie|token|secret|session|api-?key|signature|password/i;
 const QUIET_PATH = /^\/(__logs|__recordings|api-use-count|favicon\.ico)/;
 const MAX_PAYLOAD = 4000;
 const RULE = "-".repeat(16);
-
-function maskHeaders(h: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(h)) {
-    out[k] = SECRET_HEADER.test(k) && v ? `***（${String(v).length} 字）` : v;
-  }
-  return out;
-}
 
 let reqSeq = 0;
 

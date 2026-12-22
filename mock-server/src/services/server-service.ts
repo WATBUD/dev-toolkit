@@ -135,9 +135,9 @@ export class ServerService {
     else console.log(line);
   }
 
-  // 側錄檔裡的請求資訊：原始 URL（含 query）+ 請求 body（express.json 已解析）
-  private requestInfo(req: any): { url: string; body: unknown } {
-    return { url: req.originalUrl || req.url || "/", body: req.body };
+  // 側錄檔裡的請求資訊：原始 URL（含 query）+ headers（token 只留長度）+ payload（express.json 已解析）
+  private requestInfo(req: any): { url: string; headers: Record<string, unknown>; body: unknown } {
+    return { url: req.originalUrl || req.url || "/", headers: { ...req.headers }, body: req.body };
   }
 
   // 資料夾名一律用帶 /api 的原始 URL（stripApiPrefix 之前），

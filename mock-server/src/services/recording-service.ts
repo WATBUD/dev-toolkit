@@ -4,7 +4,7 @@ import { urlToFolderName, stripQuery } from '../utils/path-utils';
 
 // 側錄：每次 API 回應都存成一個新檔
 //   <API 資料夾>/YYYY-MM-DD/HHmmss.json   （本機時間；同一秒有第二筆時加 -2、-3…）
-// 檔案內容 = 請求資訊 + 回應 body（見 RecordingFile）。mock 模式在 _config.ts 的 scenarios
+// 檔案內容 = 請求（method / url / headers / payload）+ 回應 body（見 RecordingFile）。mock 模式在 _config.ts 的 scenarios
 // 填 "2026-12-22/153012" 就會回這個檔的 body。
 // <API 資料夾>/mock.json 是你指定的假資料（useMockResponse=true 時 handler 回它），側錄不會覆蓋它；
 // 只有它還不存在或還是空的占位 {} 時，才用第一筆成功（HTTP < 400）的回應當初始內容。
@@ -14,13 +14,24 @@ export const RECORDING_MARK = '__recording';
 
 export interface RecordingRequest {
   url?: string; // 含 query 的原始 URL
+  headers?: Record<string, unknown>;
   body?: unknown;
+}
+
+// header 裡的 token / cookie 只留長度（log 和側錄共用）
+const SECRET_HEADER = /authorization|cookie|token|secret|session|api-?key|signature|password/i;
+export function maskHeaders(h: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(h)) {
+    out[k] = SECRET_HEADER.test(k) && v ? `***（${String(v).length} 字）` : v;
+  }
+  return out;
 }
 
 export interface RecordingFile {
   [RECORDING_MARK]: 1;
   recordedAt: string; // ISO
-  request: { method: string; url: string; body?: unknown };
+  request: { method: string; url: string; headers?: Record<string, unknown>; payload?: unknown };
   response: { status: number; contentType?: string };
   body: unknown;
 }
@@ -113,8 +124,9 @@ export class RecordingService {
         request: {
           method: method.toUpperCase(),
           url: request.url || urlPath,
+          ...(request.headers ? { headers: maskHeaders(request.headers) } : {}),
           ...(request.body !== undefined && request.body !== null && !(typeof request.body === 'object' && Object.keys(request.body as object).length === 0)
-            ? { body: redact(request.body) }
+            ? { payload: redact(request.body) }
             : {}),
         },
         response: { status, ...(contentType ? { contentType } : {}) },
