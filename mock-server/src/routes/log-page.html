@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mock-server log</title>
+<style>
+  :root {
+    --bg: #fbfbfa; --panel: #ffffff; --fg: #1d1d1f; --muted: #6e6e73; --line: #e6e6e3; --hover: #f2f2ef;
+    --warn: #a15c00; --warn-bg: #fff6e5; --err: #c0262d; --err-bg: #fdecec; --ok: #1d7a46; --accent: #2b62d9;
+    --get: #1d7a46; --post: #a15c00; --mark: #fff1a8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161618; --panel: #1e1e21; --fg: #e8e8ea; --muted: #9a9aa1; --line: #2e2e33; --hover: #26262a;
+      --warn: #f0b24c; --warn-bg: #2d2412; --err: #ff6b6b; --err-bg: #331a1b; --ok: #5bd08a; --accent: #7aa2ff;
+      --get: #5bd08a; --post: #f0b24c; --mark: #5a4a00;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 14px; margin: 0 6px 0 0; font-weight: 600; }
+  select, input[type=search], button { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  input[type=search] { width: 220px; }
+  button { cursor: pointer; }
+  button:hover { background: var(--hover); }
+  button.on { border-color: var(--accent); color: var(--accent); }
+  label { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); cursor: pointer; user-select: none; }
+  .spacer { flex: 1; }
+  .status { color: var(--muted); font-size: 12px; }
+  .status.live::before { content: "● "; color: var(--ok); }
+  .status.down::before { content: "● "; color: var(--err); }
+  main { flex: 1; display: flex; min-height: 0; }
+  #log { flex: 1; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .row { display: grid; grid-template-columns: 92px 1fr; gap: 10px; padding: 1px 14px; border-bottom: 1px solid transparent; white-space: pre-wrap; word-break: break-all; }
+  .row:hover { background: var(--hover); }
+  .row .t { color: var(--muted); }
+  .row.warn { background: var(--warn-bg); } .row.warn .x { color: var(--warn); }
+  .row.error { background: var(--err-bg); } .row.error .x { color: var(--err); }
+  .tag { color: var(--accent); }
+  .m-GET { color: var(--get); font-weight: 600; } .m-POST, .m-PUT, .m-DELETE, .m-PATCH { color: var(--post); font-weight: 600; }
+  .s2 { color: var(--ok); font-weight: 600; } .s4, .s5 { color: var(--err); font-weight: 600; }
+  a.rec { color: var(--accent); cursor: pointer; text-decoration: underline; }
+  mark { background: var(--mark); color: inherit; }
+  aside { width: min(46vw, 640px); border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; }
+  aside[hidden] { display: none; }
+  aside .bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  aside .bar code { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  aside #dJson { flex: 1; margin: 0; overflow: auto; padding: 10px 12px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: normal; word-break: break-all; }
+  .empty { color: var(--muted); padding: 24px 14px; }
+  .more { color: var(--muted); }
+  .row.req .x { font-weight: 600; }
+  .row.req .more { font-weight: 400; }
+  body.no-detail .more { display: none; }
+  /* JSON 樹 */
+  .jblk { margin: 2px 0 2px 2ch; }
+  .jblk > details > summary { cursor: pointer; }
+  .jv summary { cursor: pointer; list-style: none; }
+  .jv summary::-webkit-details-marker { display: none; }
+  .jv summary::before { content: "▸"; display: inline-block; width: 1.2em; color: var(--muted); }
+  .jv details[open] > summary::before { content: "▾"; }
+  .jv details[open] > summary .jprev { display: none; }
+  .jv .jc { padding-left: 2ch; border-left: 1px dashed var(--line); margin-left: .45em; }
+  .jv .jline { padding-left: 1.2em; }
+  .jl { color: var(--fg); font-weight: 600; }
+  .jk { color: #8a3ffc; } .js { color: #1d7a46; } .jn { color: #2b62d9; } .jb { color: #a15c00; } .jnull { color: var(--muted); }
+  @media (prefers-color-scheme: dark) { .jk { color: #c4a7ff; } .js { color: #5bd08a; } .jn { color: #7aa2ff; } .jb { color: #f0b24c; } }
+  .jprev, .jcount { color: var(--muted); }
+  .row { position: relative; }
+  /* 複製 icon */
+  button.ic { display: inline-flex; align-items: center; justify-content: center; vertical-align: -2px; width: 18px; height: 16px; padding: 0; margin: 0 4px; border: 0; background: none; color: var(--muted); opacity: .55; cursor: pointer; }
+  button.ic:hover { opacity: 1; color: var(--accent); background: var(--hover); }
+  button.ic.done { opacity: 1; color: var(--ok); }
+  button.ic svg { width: 13px; height: 13px; }
+  .row .x .jv, .row .x .jv * { font-weight: 400; }
+  @media (max-width: 760px) {
+    input[type=search] { width: 100%; }
+    .row { grid-template-columns: 1fr; gap: 0; }
+    aside { position: fixed; inset: 0; width: auto; z-index: 5; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>mock-server log</h1>
+  <select id="project" title="專案"><option value="">全部專案</option></select>
+  <select id="level" title="層級">
+    <option value="">全部層級</option>
+    <option value="warn">警告 + 錯誤</option>
+    <option value="error">只看錯誤</option>
+  </select>
+  <input id="q" type="search" placeholder="搜尋（例：Recording、PaymentRecharge）">
+  <label><input type="checkbox" id="showDetail" checked> 顯示 headers / payload</label>
+  <label><input type="checkbox" id="follow" checked> 自動捲到底</label>
+  <button id="copyAll" title="複製目前畫面上（符合篩選）的所有 log">複製全部</button>
+  <button id="pause">暫停</button>
+  <button id="clear" title="清空 server 端保留的 log">清空</button>
+  <span class="spacer"></span>
+  <span class="status" id="status">連線中…</span>
+</header>
+<main>
+  <div id="log"><div class="empty">等待 log…</div></div>
+  <aside id="detail" hidden>
+    <div class="bar">
+      <code id="dName"></code>
+      <button id="dCopy" title="複製填進 _config.ts scenarios 的名稱">複製名稱</button>
+      <button class="ic" id="dCopyJson" title="複製 JSON"></button>
+      <button id="dBody">只看 body</button>
+      <button id="dClose">關閉</button>
+    </div>
+    <div id="dJson" class="jv"></div>
+  </aside>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const logEl = $("log"), projectSel = $("project"), levelSel = $("level"), q = $("q");
+  const MAX = 3000;
+  let all = [], paused = false, pending = [], projects = new Set(), filterTimer = 0;
+
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const time = (t) => { const d = new Date(t); const p = (n, w = 2) => String(n).padStart(w, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`; };
+  const rank = { log: 0, info: 0, warn: 1, error: 2 };
+
+  function visible(e) {
+    if (projectSel.value && e.project !== projectSel.value) return false;
+    if (levelSel.value && rank[e.level] < rank[levelSel.value]) return false;
+    const s = q.value.trim().toLowerCase();
+    return !s || e.text.toLowerCase().includes(s);
+  }
+
+  // 上色：專案標籤、HTTP 方法、狀態碼、側錄檔名（可點）
+  // 一行 log 文字 → 上色後的 HTML
+  function deco(text, project) {
+    let h = esc(text);
+    h = h.replace(/^\[([\w-]+)\]/, '<span class="tag">[$1]</span>');
+    h = h.replace(/\b(GET|POST|PUT|DELETE|PATCH)\b/g, '<span class="m-$1">$1</span>');
+    h = h.replace(/(&lt;-|\[)\s?([1-5]\d\d)(\]|\b)/g, (m, a, code, b) => `${a}${a === "[" ? "" : " "}<span class="s${code[0]}">${code}</span>${b}`);
+    if (project) {
+      h = h.replace(/-&gt; ([\w-]+\/\d{4}-\d{2}-\d{2}\/[\w-]+)/g,
+        (m, p) => `-&gt; <a class="rec" data-project="${esc(project)}" data-path="${esc(p)}">${p}</a>`);
+    }
+    const s = q.value.trim();
+    if (s) {
+      const re = new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+      h = h.replace(/(<[^>]*>)|([^<]+)/g, (m, tag, txt) => tag || txt.replace(re, (x) => `<mark>${x}</mark>`));
+    }
+    return h;
+  }
+
+  // ---- JSON 樹（可摺疊）＋ 複製 ----
+  const ICON_COPY = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg>';
+  const ICON_OK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8.5l3 3 7-7"/></svg>';
+  $("dCopyJson").innerHTML = ICON_COPY;
+  const jsonStore = new Map(); let jsonSeq = 0;
+  function keep(v) {
+    const id = ++jsonSeq; jsonStore.set(id, v);
+    if (jsonStore.size > 8000) jsonStore.delete(jsonStore.keys().next().value);
+    return id;
+  }
+  const isObj = (v) => v !== null && typeof v === "object";
+  function prim(v) {
+    if (v === null) return '<span class="jnull">null</span>';
+    if (typeof v === "string") return `<span class="js">"${esc(v)}"</span>`;
+    if (typeof v === "number") return `<span class="jn">${v}</span>`;
+    if (typeof v === "boolean") return `<span class="jb">${v}</span>`;
+    return esc(String(v));
+  }
+  function preview(v) {
+    const t = JSON.stringify(v);
+    return esc(t.length > 120 ? t.slice(0, 120) + "…" : t);
+  }
+  function node(v, key, depth) {
+    const k = key === null ? "" : `<span class="jk">${esc(typeof key === "number" ? String(key) : `"${key}"`)}</span>: `;
+    if (!isObj(v)) return `<div class="jline">${k}${prim(v)}</div>`;
+    const arr = Array.isArray(v);
+    const entries = arr ? v.map((x, i) => [i, x]) : Object.entries(v);
+    const [o, c] = arr ? ["[", "]"] : ["{", "}"];
+    if (!entries.length) return `<div class="jline">${k}${o}${c}</div>`;
+    const open = depth < 2 && entries.length <= 50 ? " open" : "";
+    const count = `<span class="jcount">${entries.length} ${arr ? "項" : "欄"}</span>`;
+    return `<details${open}><summary>${k}${o} <span class="jprev">${preview(v)}</span> ${count}</summary>` +
+      `<div class="jc">${entries.map(([kk, x]) => node(x, arr ? kk : kk, depth + 1)).join("")}</div><div class="jline">${c}</div></details>`;
+  }
+  function jsonBlock(label, v, openTop) {
+    const id = keep(v);
+    const inner = isObj(v)
+      ? (Array.isArray(v) ? v.map((x, i) => node(x, i, 1)) : Object.entries(v).map(([k, x]) => node(x, k, 1))).join("")
+      : node(v, null, 1);
+    return `<div class="jblk jv"><details${openTop ? " open" : ""}><summary><span class="jl">${esc(label)}</span> ` +
+      `<span class="jprev">${preview(v)}</span><button class="ic cp" data-j="${id}" title="複製 ${esc(label)} JSON">${ICON_COPY}</button></summary>` +
+      `<div class="jc">${inner}</div></details></div>`;
+  }
+  function jsonRoot(v) {
+    return isObj(v) ? `<div class="jv">${node(v, null, 0)}</div>` : `<div class="jv">${prim(v)}</div>`;
+  }
+
+  // headers 預設收起（只露一行預覽），payload 預設展開
+  const DETAIL = /^\s+(headers|payload): ([\[{].*)$/;
+  function render(e) {
+    const lines = e.text.split("\n");
+    let h = deco(lines[0], e.project);
+    if (lines.length > 1) {
+      const rest = lines.slice(1).map((ln) => {
+        const m = ln.match(DETAIL);
+        if (m) {
+          try { return jsonBlock(m[1], JSON.parse(m[2]), m[1] !== "headers"); } catch { /* 被截斷的 payload 不是合法 JSON，照原樣顯示 */ }
+        }
+        return `<div>${deco(ln, e.project)}</div>`;
+      }).join("");
+      h += `<div class="more">${rest}</div>`;
+    }
+    const div = document.createElement("div");
+    div.className = `row ${e.level}${/^\[[\w-]+\](?: \[[^\]]+\])? -{8}/.test(e.text) ? " req" : ""}`;
+    // 複製 icon 放在 [專案] 標籤右邊；沒有標籤的行放最前面
+    const btn = `<button class="ic rowcp" title="複製這筆 log">${ICON_COPY}</button>`;
+    h = /^<span class="tag">\[[^<]*\]<\/span>/.test(h) ? h.replace(/^(<span class="tag">\[[^<]*\]<\/span>)/, `$1${btn}`) : btn + h;
+    div.innerHTML = `<span class="t">${time(e.t)}</span><span class="x">${h}</span>`;
+    div._entry = e;
+    return div;
+  }
+
+  // 瀏覽器不給 Clipboard API 權限時，退回舊的 execCommand 複製
+  function legacyCopy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;top:-1000px;opacity:0";
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
+    ta.remove();
+    return ok ? Promise.resolve() : Promise.reject(new Error("copy failed"));
+  }
+  function writeClipboard(text) {
+    return navigator.clipboard && window.isSecureContext
+      ? navigator.clipboard.writeText(text).catch(() => legacyCopy(text))
+      : legacyCopy(text);
+  }
+  function copyText(btn, text) {
+    writeClipboard(text).then(() => {
+      if (btn.classList.contains("ic")) {
+        btn.innerHTML = ICON_OK; btn.classList.add("done");
+        setTimeout(() => { btn.innerHTML = ICON_COPY; btn.classList.remove("done"); }, 1200);
+      } else {
+        const old = btn.textContent; btn.textContent = "已複製";
+        setTimeout(() => (btn.textContent = old), 1200);
+      }
+    }, () => alert("複製失敗，瀏覽器不允許存取剪貼簿"));
+  }
+
+  document.addEventListener("click", (ev) => {
+    const rb = ev.target.closest("button.rowcp");
+    if (rb) {
+      const e = rb.closest(".row")._entry;
+      copyText(rb, `${time(e.t)} ${e.text}`);
+      return;
+    }
+    const b = ev.target.closest("button.cp[data-j]");
+    if (!b) return;
+    ev.preventDefault(); ev.stopPropagation(); // 別讓 summary 跟著收合
+    copyText(b, JSON.stringify(jsonStore.get(Number(b.dataset.j)), null, 2));
+  }, true);
+
+  function redraw() {
+    logEl.textContent = "";
+    const frag = document.createDocumentFragment();
+    for (const e of all) if (visible(e)) frag.appendChild(render(e));
+    if (!frag.childNodes.length) logEl.innerHTML = '<div class="empty">沒有符合的 log</div>';
+    else logEl.appendChild(frag);
+    if ($("follow").checked) logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function add(list) {
+    for (const e of list) {
+      all.push(e);
+      if (e.project && !projects.has(e.project)) {
+        projects.add(e.project);
+        projectSel.add(new Option(e.project, e.project));
+      }
+    }
+    if (all.length > MAX) all = all.slice(-MAX);
+    const empty = logEl.querySelector(".empty");
+    if (empty) empty.remove();
+    const frag = document.createDocumentFragment();
+    for (const e of list) if (visible(e)) frag.appendChild(render(e));
+    logEl.appendChild(frag);
+    while (logEl.childNodes.length > MAX) logEl.firstChild.remove();
+    if ($("follow").checked) logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  // SSE：一次收到很多行時合併成一次畫面更新
+  let queue = [], scheduled = false;
+  function connect() {
+    const es = new EventSource("/__logs/stream");
+    es.onopen = () => { $("status").textContent = "即時"; $("status").className = "status live"; all = []; logEl.textContent = ""; };
+    es.onerror = () => { $("status").textContent = "已斷線，重新連線中…"; $("status").className = "status down"; };
+    es.onmessage = (m) => {
+      const e = JSON.parse(m.data);
+      if (paused) { pending.push(e); $("pause").textContent = `繼續（${pending.length}）`; return; }
+      queue.push(e);
+      if (!scheduled) { scheduled = true; requestAnimationFrame(() => { scheduled = false; const l = queue; queue = []; add(l); }); }
+    };
+  }
+
+  const refilter = () => { clearTimeout(filterTimer); filterTimer = setTimeout(redraw, 120); };
+  [projectSel, levelSel].forEach((el) => el.addEventListener("change", redraw));
+  q.addEventListener("input", refilter);
+  $("follow").addEventListener("change", () => { if ($("follow").checked) logEl.scrollTop = logEl.scrollHeight; });
+  logEl.addEventListener("scroll", () => {
+    const atBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 30;
+    if (!atBottom && $("follow").checked) $("follow").checked = false;
+    else if (atBottom && !$("follow").checked) $("follow").checked = true;
+  });
+  $("copyAll").onclick = () => {
+    const list = all.filter(visible);
+    copyText($("copyAll"), list.map((e) => `${time(e.t)} ${e.text}`).join("\n"));
+  };
+  $("pause").onclick = () => {
+    paused = !paused;
+    $("pause").classList.toggle("on", paused);
+    $("pause").textContent = paused ? "繼續" : "暫停";
+    if (!paused && pending.length) { const l = pending; pending = []; add(l); }
+  };
+  $("clear").onclick = async () => {
+    if (!confirm("清空 server 保留的 log？（終端機和側錄檔不受影響）")) return;
+    await fetch("/__logs/clear", { method: "POST" });
+    all = []; pending = []; redraw();
+  };
+
+  // 側錄檔檢視
+  let cur = null, bodyOnly = false, curJson = null;
+  async function openRec(project, p) {
+    cur = { project, p };
+    $("detail").hidden = false;
+    $("dName").textContent = p;
+    $("dJson").textContent = "讀取中…";
+    try {
+      const r = await fetch(`/__recordings/file?project=${encodeURIComponent(project)}&path=${encodeURIComponent(p)}${bodyOnly ? "&body=1" : ""}`);
+      curJson = await r.json();
+      $("dJson").innerHTML = jsonRoot(curJson);
+    } catch (err) { $("dJson").textContent = String(err); }
+  }
+  logEl.addEventListener("click", (ev) => {
+    const a = ev.target.closest("a.rec");
+    if (a) openRec(a.dataset.project, a.dataset.path);
+  });
+  $("dCopyJson").onclick = () => { if (curJson !== null) copyText($("dCopyJson"), JSON.stringify(curJson, null, 2)); };
+  $("dClose").onclick = () => { $("detail").hidden = true; };
+  $("dBody").onclick = () => {
+    bodyOnly = !bodyOnly;
+    $("dBody").classList.toggle("on", bodyOnly);
+    if (cur) openRec(cur.project, cur.p);
+  };
+  $("dCopy").onclick = () => {
+    if (!cur) return;
+    const name = cur.p.split("/").slice(1).join("/"); // 去掉 API 資料夾 → 2026-12-22/153012
+    navigator.clipboard.writeText(name).then(() => { $("dCopy").textContent = "已複製"; setTimeout(() => ($("dCopy").textContent = "複製名稱"), 1200); });
+  };
+
+  $("showDetail").addEventListener("change", () => document.body.classList.toggle("no-detail", !$("showDetail").checked));
+  connect();
+})();
+</script>
+</body>
+</html>

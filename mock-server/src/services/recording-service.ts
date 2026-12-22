@@ -2,8 +2,50 @@ import path from 'path';
 import fs from 'fs';
 import { urlToFolderName, stripQuery } from '../utils/path-utils';
 
+// 側錄：每次 API 回應都存成一個新檔
+//   <API 資料夾>/YYYY-MM-DD/HHmmss.json   （本機時間；同一秒有第二筆時加 -2、-3…）
+// 檔案內容 = 請求資訊 + 回應 body（見 RecordingFile）。mock 模式在 _config.ts 的 scenarios
+// 填 "2026-12-22/153012" 就會回這個檔的 body。
+// 另外仍會更新 <API 資料夾>/latest.json（只放 body、只在 HTTP < 400 時更新），給走假資料的 handler（useLatestResponse=true）用。
+
+export const RECORDING_MARK = '__recording';
+
+export interface RecordingRequest {
+  url?: string; // 含 query 的原始 URL
+  body?: unknown;
+}
+
+export interface RecordingFile {
+  [RECORDING_MARK]: 1;
+  recordedAt: string; // ISO
+  request: { method: string; url: string; body?: unknown };
+  response: { status: number; contentType?: string };
+  body: unknown;
+}
+
+/** 讀檔時用：側錄檔回 body，一般 mock json 原樣回 */
+export function unwrapRecording(json: any): any {
+  return json && typeof json === 'object' && json[RECORDING_MARK] === 1 && 'body' in json ? json.body : json;
+}
+
+// 請求 body 裡的密碼 / token 之類不寫進檔案
+const SECRET_KEY = /pass|pwd|token|secret|captcha|^otp$|^pin$/i;
+export function redact(v: unknown, depth = 0): unknown {
+  if (depth > 8 || v === null || typeof v !== 'object') return v;
+  if (Array.isArray(v)) return v.map((x) => redact(x, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    out[k] = SECRET_KEY.test(k) && x !== null && x !== '' ? '***' : redact(x, depth + 1);
+  }
+  return out;
+}
+
+const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+const DAY_DIR = /^\d{4}-\d{2}-\d{2}$/;
+
 export class RecordingService {
   private mocksDir: string;
+  private lastCleanupDay = '';
 
   constructor(baseDir: string, private config: any) {
     this.mocksDir = baseDir;
@@ -20,10 +62,6 @@ export class RecordingService {
 
   private dirFor(urlPath: string): string {
     return path.join(this.mocksDir, this.folderOf(urlPath));
-  }
-
-  private latestFileName(_urlPath: string): string {
-    return 'latest.json';
   }
 
   // 黑名單比對:大小寫不分,三種寫法都吃 ——
@@ -43,28 +81,81 @@ export class RecordingService {
     });
   }
 
-  public save(method: string, urlPath: string, _status: number, body: any, _contentType?: string): string | null {
+  /** 寫一筆側錄；回傳 <API 資料夾>/<日期>/<名稱>（不含 .json，例：apiExampleLogin/2026-12-22/153012），失敗回 null。
+   *  填進 _config.ts scenarios 的是 API 資料夾之後那段（2026-12-22/153012） */
+  public save(
+    method: string,
+    urlPath: string,
+    status: number,
+    body: any,
+    contentType?: string,
+    request: RecordingRequest = {},
+  ): string | null {
     if (this.isBlacklisted(urlPath)) {
-      console.log(`[Recording] 黑名單命中,不覆蓋: ${method} ${urlPath}`);
+      console.log(`[Recording] 黑名單命中,不錄製: ${method} ${urlPath}`);
       return null;
     }
     try {
-      const dir = this.dirFor(urlPath);
-      this.ensureDir(dir);
-      const fileName = this.latestFileName(urlPath);
-      fs.writeFileSync(path.join(dir, fileName), JSON.stringify(body, null, 2));
-      return fileName;
+      const apiDir = this.dirFor(urlPath);
+      const now = new Date();
+      const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const dayDir = path.join(apiDir, day);
+      this.ensureDir(dayDir);
+      const stem = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      let name = stem;
+      for (let i = 2; fs.existsSync(path.join(dayDir, `${name}.json`)); i++) name = `${stem}-${i}`;
+
+      const file: RecordingFile = {
+        [RECORDING_MARK]: 1,
+        recordedAt: now.toISOString(),
+        request: {
+          method: method.toUpperCase(),
+          url: request.url || urlPath,
+          ...(request.body !== undefined && request.body !== null && !(typeof request.body === 'object' && Object.keys(request.body as object).length === 0)
+            ? { body: redact(request.body) }
+            : {}),
+        },
+        response: { status, ...(contentType ? { contentType } : {}) },
+        body,
+      };
+      fs.writeFileSync(path.join(dayDir, `${name}.json`), JSON.stringify(file, null, 2));
+      if (status < 400) fs.writeFileSync(path.join(apiDir, 'latest.json'), JSON.stringify(body, null, 2));
+      this.cleanupOldDays();
+      return `${this.folderOf(urlPath)}/${day}/${name}`;
     } catch (err) {
       console.error(`[Recording] 儲存失敗 ${method} ${urlPath}:`, err);
       return null;
     }
   }
 
+  // _config.ts 的 recordingKeepDays：保留最近 N 天的側錄，舊的日期資料夾刪掉；沒設（null）= 全部保留
+  private cleanupOldDays(): void {
+    const keep = Number(this.config.recordingKeepDays);
+    if (!(keep > 0)) return;
+    const today = new Date().toDateString();
+    if (this.lastCleanupDay === today) return; // 一天最多掃一次
+    this.lastCleanupDay = today;
+    const cutoff = new Date();
+    cutoff.setHours(0, 0, 0, 0);
+    cutoff.setDate(cutoff.getDate() - (keep - 1));
+    let removed = 0;
+    for (const api of fs.readdirSync(this.mocksDir, { withFileTypes: true })) {
+      if (!api.isDirectory() || api.name.startsWith('_')) continue;
+      const apiDir = path.join(this.mocksDir, api.name);
+      for (const day of fs.readdirSync(apiDir).filter((n) => DAY_DIR.test(n))) {
+        const [y, m, d] = day.split('-').map(Number);
+        const date = new Date(y, m - 1, d);
+        if (Number.isNaN(date.getTime()) || date >= cutoff) continue;
+        fs.rmSync(path.join(apiDir, day), { recursive: true, force: true });
+        removed++;
+      }
+    }
+    if (removed) console.log(`[Recording] 已清掉 ${keep} 天前的側錄：${removed} 個日期資料夾`);
+  }
+
   // Fallback when no MSW handler matched: serve <folder>/latest.json if it exists.
   public getActiveResponse(_method: string, urlPath: string): any | null {
-    const dir = this.dirFor(urlPath);
-    if (!fs.existsSync(dir)) return null;
-    const filePath = path.join(dir, this.latestFileName(urlPath));
+    const filePath = path.join(this.dirFor(urlPath), 'latest.json');
     if (!fs.existsSync(filePath)) return null;
     try {
       return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
@@ -74,17 +165,23 @@ export class RecordingService {
     }
   }
 
-  // List paths that currently have a -latest.json snapshot.
-  public listPaths(): Array<{ urlPath: string; latestFile: string }> {
+  // GET /__recordings：每個 API 的側錄數量與最新一筆（填進 scenarios 用的名稱）
+  public listPaths(): Array<{ folder: string; count: number; newest: string | null; hasLatest: boolean }> {
     if (!fs.existsSync(this.mocksDir)) return [];
-    const items: Array<{ urlPath: string; latestFile: string }> = [];
-    const entries = fs.readdirSync(this.mocksDir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const latest = 'latest.json';
-      if (fs.existsSync(path.join(this.mocksDir, entry.name, latest))) {
-        items.push({ urlPath: `/${entry.name}`, latestFile: latest });
+    const items: Array<{ folder: string; count: number; newest: string | null; hasLatest: boolean }> = [];
+    for (const entry of fs.readdirSync(this.mocksDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith('_')) continue;
+      const apiDir = path.join(this.mocksDir, entry.name);
+      const names: string[] = [];
+      for (const day of fs.readdirSync(apiDir).filter((n) => DAY_DIR.test(n))) {
+        for (const f of fs.readdirSync(path.join(apiDir, day))) {
+          if (f.endsWith('.json')) names.push(`${day}/${f.slice(0, -5)}`);
+        }
       }
+      const hasLatest = fs.existsSync(path.join(apiDir, 'latest.json'));
+      if (!names.length && !hasLatest) continue;
+      names.sort();
+      items.push({ folder: entry.name, count: names.length, newest: names[names.length - 1] ?? null, hasLatest });
     }
     return items;
   }

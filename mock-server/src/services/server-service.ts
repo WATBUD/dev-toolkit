@@ -7,11 +7,12 @@ import {
   responseInterceptor,
   fixRequestBody,
 } from "http-proxy-middleware";
-import { setupMiddleware, setupApiTracking } from "../middleware";
+import { setupMiddleware, setupApiTracking, requestLogger } from "../middleware";
 import { MainRoutes } from "../routes/main-routes";
 import { SignalRService } from "./signalr-service";
 import { SignalRRoutes } from "../routes/signalr-routes";
 import { FileGenerator } from "../utils/file-generator";
+import { createLogRouter } from "../routes/log-routes";
 import { RecordingService } from "./recording-service";
 import { loadProjectHandlers } from "../handlers";
 
@@ -76,28 +77,38 @@ export class ServerService {
 
   private setupMainServer(): void {
     setupMiddleware(this.app);
-    setupApiTracking(this.app);
+    setupApiTracking(this.app, this.logTag);
     this.app.use(this.stripApiPrefix);
     this.setupRecordingAdminRoutes();
-    this.setupShadowRecording();
 
-    // useLatestResponse=true 時預設不掛任何 handler（全部轉 upstream）；
-    // 但 project config 的 forceMockPaths 列出的 API 仍固定走 mock
-    const forced = this.forceMockPaths();
-    if (!this.config.useLatestResponse || forced.length) {
-      let handlers = loadProjectHandlers(this.projectId);
-      if (this.config.useLatestResponse) {
-        handlers = handlers.filter((h) => forced.includes(h?.info?.path));
-        console.log(`${this.logTag} 🎛  固定走 mock（不轉 upstream）: ${forced.join(", ")}`);
+    // 預設每支 API 都轉給真正的後端（TARGET_URL）；
+    // 只有 project config 的 mockPaths 列出的 API 才掛 handler 回假資料。
+    // 沒設 TARGET_URL 時沒有後端可問，全部 handler 都掛上（純 mock）。
+    let handlers = loadProjectHandlers(this.projectId);
+    if (this.targetUrl) {
+      const mock = this.mockPaths();
+      handlers = handlers.filter((h) => mock.includes(h?.info?.path));
+      console.log(
+        mock.length
+          ? `${this.logTag} 🎭 走假資料（其他全部轉真正的後端）: ${mock.join(", ")}`
+          : `${this.logTag} 🌐 全部 API 轉真正的後端（_config 沒有指定假資料）`,
+      );
+      const missing = mock.filter((p) => !handlers.some((h) => h?.info?.path === p));
+      if (missing.length) {
+        console.warn(`${this.logTag} ⚠️  這些 API 指定走假資料，但找不到 handler，會照樣轉後端: ${missing.join(", ")}`);
       }
+    } else {
+      console.log(`${this.logTag} 🎭 沒設 TARGET_URL，全部 API 走假資料（${handlers.length} 個 handler）`);
+    }
+    if (handlers.length) {
       const mainRoutes = new MainRoutes(this.projectId, handlers);
       this.app.use(mainRoutes.getRouter());
     }
   }
 
-  // project config 可選的 forceMockPaths：MSW 比對用的 path（不含 /api）
-  private forceMockPaths(): string[] {
-    const v = this.config.forceMockPaths;
+  // project config 的 mockPaths：要走假資料的 API（MSW 比對用的 path，不含 /api）
+  private mockPaths(): string[] {
+    const v = this.config.mockPaths;
     return Array.isArray(v) ? v.filter((x: unknown) => typeof x === "string") : [];
   }
 
@@ -114,115 +125,28 @@ export class ServerService {
     next();
   }
 
+  // 轉發到 upstream 的結果一行印完：[<專案 id>] POST /api/X -> http://upstream/X [200]
+  private logUpstream(req: any, status: number, note = ""): void {
+    const line = `${this.logTag} ${req.method} ${req.originalUrl || req.url} -> ${this.targetUrl}${req.url} [${status}]${note ? ` ${note}` : ""}`;
+    if (note && note !== "未錄製") console.warn(line);
+    else console.log(line);
+  }
+
+  // 側錄檔裡的請求資訊：原始 URL（含 query）+ 請求 body（express.json 已解析）
+  private requestInfo(req: any): { url: string; body: unknown } {
+    return { url: req.originalUrl || req.url || "/", body: req.body };
+  }
+
   // 資料夾名一律用帶 /api 的原始 URL（stripApiPrefix 之前），
   // msw 比對則用去掉 /api 的 path，兩者不能混。
   private folderUrlOf(req: any): string {
     return req.originalUrl || req.url || "/";
   }
 
-  private setupShadowRecording(): void {
-    if (!this.targetUrl || !this.recordEnabled) return;
-    console.log(
-      `${this.logTag} 👁  Shadow 錄製: 每次 API 呼叫都會背景打 upstream 並更新 ${this.projectId}/<kebab>/latest.json`,
-    );
-    this.app.use((req: Request, _res: Response, next: NextFunction) => {
-      if (this.config.useLatestResponse || this.shouldSkipShadow(req.path)) {
-        next();
-        return;
-      }
-      void this.shadowRecord(req);
-      next();
-    });
-  }
-
-  private shouldSkipShadow(p: string): boolean {
-    return (
-      p === "/" ||
-      p === "/api-use-count" ||
-      p === "/favicon.ico" ||
-      p.startsWith("/__recordings") ||
-      // 固定走 mock 的 API 不在背景打 upstream（避免送單類 API 在 upstream 建立真的資料）
-      this.forceMockPaths().includes(p)
-    );
-  }
-
-  private async shadowRecord(req: Request): Promise<void> {
-    if (!this.targetUrl) return;
-    const url = `${this.targetUrl}${req.url}`;
-
-    const headers: Record<string, string> = {};
-    const skip = new Set([
-      "host",
-      "connection",
-      "content-length",
-      "accept-encoding",
-    ]);
-    for (const [k, v] of Object.entries(req.headers)) {
-      if (typeof v === "string" && !skip.has(k.toLowerCase())) {
-        headers[k] = v;
-      }
-    }
-
-    const init: RequestInit = { method: req.method, headers };
-    const hasBody =
-      req.method !== "GET" &&
-      req.method !== "HEAD" &&
-      req.body !== undefined &&
-      req.body !== null;
-    if (hasBody) {
-      const ct = (headers["content-type"] || "").toLowerCase();
-      if (typeof req.body === "string") {
-        init.body = req.body;
-      } else if (ct.includes("application/x-www-form-urlencoded")) {
-        init.body = new URLSearchParams(
-          req.body as Record<string, string>,
-        ).toString();
-      } else {
-        init.body = JSON.stringify(req.body);
-        if (!headers["content-type"])
-          headers["content-type"] = "application/json";
-      }
-    }
-
-    try {
-      const response = await fetch(url, init);
-      const ct = response.headers.get("content-type") || "";
-      if (!ct.includes("application/json")) {
-        console.warn(
-          `${this.logTag} ⚠️  [Shadow] ${req.method} ${req.path} <- ${response.status} 非 JSON (${ct})，不錄製`,
-        );
-        return;
-      }
-      const data = await response.json();
-      const saved = this.recordingService.save(
-        req.method,
-        this.folderUrlOf(req),
-        response.status,
-        data,
-        ct,
-      );
-      if (saved) {
-        console.log(
-          `${this.logTag} [Shadow] ${req.method} ${req.path} <- ${response.status} -> ${saved}`,
-        );
-        this.maybeGenerateHandler(
-          req.method,
-          this.folderUrlOf(req),
-          req.path,
-          response.status,
-          data,
-        );
-      }
-    } catch (err) {
-      console.warn(
-        `${this.logTag} [Shadow] ${req.method} ${req.path} 失敗:`,
-        (err as Error).message,
-      );
-    }
-  }
-
   private setupRecordingAdminRoutes(): void {
     const router = express.Router();
+    // 即時 log 網頁 /__logs、側錄檔檢視 /__recordings/file（只准本機開）
+    this.app.use(createLogRouter(path.dirname(this.mocksDir)));
 
     router.get("/__recordings", (_req, res) => {
       res.json({
@@ -268,7 +192,8 @@ export class ServerService {
 
   private setupRecordingFallback(): void {
     this.app.use((req: Request, res: Response, next: NextFunction) => {
-      if (this.config.useLatestResponse) {
+      // 有後端時一律問後端；沒後端（純 mock）時，沒 handler 的 API 回錄到的 latest.json
+      if (this.targetUrl) {
         next();
         return;
       }
@@ -300,16 +225,12 @@ export class ServerService {
         target: this.targetUrl,
         changeOrigin: true,
         selfHandleResponse: this.recordEnabled,
-        logger: console,
         on: {
           proxyReq: (proxyReq, req, _res) => {
             // Force uncompressed upstream responses.
             // responseInterceptor may not handle all encodings (e.g. zstd),
             // causing compressed bytes to be returned as plain text.
             proxyReq.setHeader("accept-encoding", "identity");
-            console.log(
-              `${this.logTag} [Fallback Proxy] ${req.method} ${req.url} -> ${this.targetUrl}${req.url}`,
-            );
             fixRequestBody(proxyReq, req as any);
           },
           proxyRes: this.recordEnabled
@@ -320,15 +241,7 @@ export class ServerService {
                 ).toString();
                 const isJson = contentType.includes("application/json");
 
-                if (!isJson) {
-                  console.warn(
-                    `${this.logTag} ⚠️  [Fallback Proxy] ${req.method} ${req.url} <- ${status} 非 JSON (${contentType})，不錄製`,
-                  );
-                } else {
-                  console.log(
-                    `${this.logTag} [Fallback Proxy] ${req.method} ${req.url} <- ${status}`,
-                  );
-                }
+                this.logUpstream(req, status, isJson ? "" : `非 JSON (${contentType})，不錄製`);
 
                 if (isJson && buffer && buffer.length > 0) {
                   try {
@@ -339,6 +252,7 @@ export class ServerService {
                       status,
                       body,
                       contentType,
+                      this.requestInfo(req),
                     );
                     if (saved) {
                       console.log(
@@ -362,9 +276,7 @@ export class ServerService {
                 return buffer;
               })
             : (proxyRes, req, _res) => {
-                console.log(
-                  `${this.logTag} [Fallback Proxy] ${req.method} ${req.url} <- ${proxyRes.statusCode} (no record)`,
-                );
+                this.logUpstream(req, proxyRes.statusCode || 0, "未錄製");
               },
           error: (err, req, res) => {
             console.error(
@@ -427,6 +339,9 @@ export class ServerService {
         credentials: true,
       }),
     );
+    // 解析 JSON 請求 body 讓側錄檔帶得到請求內容；轉發時由 fixRequestBody 寫回
+    this.proxyApp.use(express.json({ limit: "50mb" }));
+    this.proxyApp.use(requestLogger(`${this.logTag} [純代理]`));
 
     if (this.targetUrl) {
       this.proxyApp.use(
@@ -435,13 +350,9 @@ export class ServerService {
           target: this.targetUrl,
           changeOrigin: true,
           selfHandleResponse: this.recordEnabled,
-          logger: console,
           on: {
             proxyReq: (proxyReq, req, _res) => {
               proxyReq.setHeader("accept-encoding", "identity");
-              console.log(
-                `${this.logTag} [Proxy] ${req.method} ${req.url} -> ${this.targetUrl}${req.url}`,
-              );
               fixRequestBody(proxyReq, req as any);
             },
             proxyRes: this.recordEnabled
@@ -450,13 +361,10 @@ export class ServerService {
                   const contentType = (
                     proxyRes.headers["content-type"] || ""
                   ).toString();
-                  console.log(
-                    `${this.logTag} [Proxy] ${req.method} ${req.url} <- ${status}`,
-                  );
-
                   const isJson = contentType.includes("application/json");
-                  const isSuccess = status >= 200 && status < 300;
-                  if (isJson && isSuccess && buffer && buffer.length > 0) {
+                  this.logUpstream(req, status, isJson ? "" : `非 JSON (${contentType})，不錄製`);
+                  // 側錄所有 JSON 回應（含錯誤）；latest.json 只在 HTTP < 400 時更新（RecordingService 處理）
+                  if (isJson && buffer && buffer.length > 0) {
                     try {
                       const body = JSON.parse(buffer.toString("utf8"));
                       const saved = this.recordingService.save(
@@ -465,6 +373,7 @@ export class ServerService {
                         status,
                         body,
                         contentType,
+                        this.requestInfo(req),
                       );
                       if (saved) {
                         console.log(
@@ -480,10 +389,8 @@ export class ServerService {
                   }
                   return buffer;
                 })
-              : (_proxyRes, req, _res) => {
-                  console.log(
-                    `${this.logTag} [Proxy] ${req.method} ${req.url} <- (no record)`,
-                  );
+              : (proxyRes, req, _res) => {
+                  this.logUpstream(req, proxyRes.statusCode || 0, "未錄製");
                 },
             error: (err, req, res) => {
               console.error(
@@ -539,6 +446,9 @@ export class ServerService {
       );
       console.log(
         `${this.logTag} 📼 錄製管理: GET http://localhost:${this.port}/__recordings`,
+      );
+      console.log(
+        `${this.logTag} 📜 即時 log: http://localhost:${this.port}/__logs`,
       );
       if (this.targetUrl) {
         console.log(

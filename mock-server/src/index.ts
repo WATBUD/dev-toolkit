@@ -1,3 +1,15 @@
+// http-proxy（http-proxy-middleware 的相依套件）用了舊的 util._extend，每次啟動第一個轉發請求都會印 DEP0060。
+// 不是我們的程式、不影響功能，只把這一條擋掉，其他警告照常顯示。
+const originalEmitWarning = process.emitWarning.bind(process);
+process.emitWarning = ((warning: string | Error, ...rest: any[]) => {
+  const code = typeof rest[0] === "object" ? rest[0]?.code : rest[1];
+  if (code === "DEP0060") return;
+  return (originalEmitWarning as any)(warning, ...rest);
+}) as typeof process.emitWarning;
+
+// 先接管 console，讓之後所有 log 都留一份給 /__logs 網頁
+import { installConsoleCapture, setKnownProjects } from "./services/log-service";
+installConsoleCapture();
 import fs from "fs";
 import path from "path";
 import { ServerService } from "./services/server-service";
@@ -41,6 +53,7 @@ function ensureLatestPlaceholders(projectId: string): void {
   }
 }
 
+setKnownProjects(projects.map((p) => p.id));
 const services: ServerService[] = [];
 for (const cfg of projects) {
   ensureLatestPlaceholders(cfg.id);
