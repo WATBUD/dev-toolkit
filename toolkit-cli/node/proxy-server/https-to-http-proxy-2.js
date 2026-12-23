@@ -4,8 +4,14 @@ const fs = require('fs');
 
 const LOCAL_HTTP_TARGET = 3002; // 本地服務 port
 const HTTPS_PORT = 443; // 本地 https port
-const EXTERNAL_HOST = '3.169.36.74'; // 客戶伺服器
-const EXTERNAL_PORT = 80; // 客戶伺服器 port
+// 客戶伺服器位址放在同資料夾的 .env（EXTERNAL_HOST=...），不要寫死在程式裡
+try { process.loadEnvFile(require('path').join(__dirname, '.env')); } catch {}
+const EXTERNAL_HOST = process.env.EXTERNAL_HOST;
+if (!EXTERNAL_HOST) {
+  console.error('缺少 EXTERNAL_HOST：請在 toolkit-cli/node/proxy-server/.env 寫 EXTERNAL_HOST=<客戶伺服器 IP>');
+  process.exit(1);
+}
+const EXTERNAL_PORT = Number(process.env.EXTERNAL_PORT) || 80; // 客戶伺服器 port
 
 const options = {
   key: fs.readFileSync('C:/mkcert/app.example.com-key.pem'),

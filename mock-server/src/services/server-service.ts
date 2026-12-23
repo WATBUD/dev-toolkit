@@ -7,7 +7,7 @@ import {
   responseInterceptor,
   fixRequestBody,
 } from "http-proxy-middleware";
-import { setupMiddleware, setupApiTracking, requestLogger } from "../middleware";
+import { setupMiddleware, requestLogger } from "../middleware";
 import { MainRoutes } from "../routes/main-routes";
 import { SignalRService } from "./signalr-service";
 import { SignalRRoutes } from "../routes/signalr-routes";
@@ -67,7 +67,6 @@ export class ServerService {
     this.setupMainServer();
     this.setupSignalRServer();
     this.setupProxyServer();
-    this.setupRecordingFallback();
     if (this.targetUrl) {
       this.setupProxyFallback();
     } else {
@@ -77,7 +76,7 @@ export class ServerService {
 
   private setupMainServer(): void {
     setupMiddleware(this.app);
-    setupApiTracking(this.app, this.logTag);
+    this.app.use(requestLogger(this.logTag));
     this.app.use(this.stripApiPrefix);
     this.setupRecordingAdminRoutes();
 
@@ -191,26 +190,6 @@ export class ServerService {
         (err as Error).message,
       );
     }
-  }
-
-  private setupRecordingFallback(): void {
-    this.app.use((req: Request, res: Response, next: NextFunction) => {
-      // 有後端時一律問後端；沒後端（純 mock）時，沒 handler 的 API 回 mock.json
-      if (this.targetUrl) {
-        next();
-        return;
-      }
-      const body = this.recordingService.getActiveResponse(
-        req.method,
-        this.folderUrlOf(req),
-      );
-      if (body === null) {
-        next();
-        return;
-      }
-      console.log(`${this.logTag} [Recording] 回放 ${req.method} ${req.path}`);
-      res.json(body);
-    });
   }
 
   private setupProxyFallback(): void {
@@ -468,7 +447,7 @@ export class ServerService {
       );
       if (this.targetUrl) {
         console.log(
-          `${this.logTag} 💡 對 ${this.port} 打沒處理過的 API 會自動 forward + 錄製，下次直接回放`,
+          `${this.logTag} 💡 對 ${this.port} 打的 API 預設轉給真正的後端並側錄；要走假資料就把它加進 _config 的 mockPaths`,
         );
       }
     });

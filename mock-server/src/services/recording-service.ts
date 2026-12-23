@@ -157,18 +157,6 @@ export class RecordingService {
     }
   }
 
-  // Fallback when no MSW handler matched: serve <folder>/mock.json if it exists.
-  public getActiveResponse(_method: string, urlPath: string): any | null {
-    const filePath = path.join(this.dirFor(urlPath), 'mock.json');
-    if (!fs.existsSync(filePath)) return null;
-    try {
-      return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-    } catch (err) {
-      console.error(`[Recording] 讀取失敗 ${filePath}:`, err);
-      return null;
-    }
-  }
-
   // GET /__recordings：每個 API 的側錄數量與最新一筆（填進 scenarios 用的名稱）
   public listPaths(): Array<{ folder: string; count: number; newest: string | null; hasMock: boolean }> {
     if (!fs.existsSync(this.mocksDir)) return [];

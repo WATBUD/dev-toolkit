@@ -11,33 +11,9 @@ export function setupMiddleware(app: Application): void {
   app.use(express.text());
 }
 
-export function setupApiTracking(app: Application, logTag = ""): { apiUseCount: Record<string, { [path: string]: number }> } {
-  const apiUseCount: Record<string, { [path: string]: number }> = {};
-
-  // API 使用次數統計端點
-  app.get("/api-use-count", (_req, res) => {
-    res.json(apiUseCount);
-  });
-
-  // API 使用次數統計中間件
-  app.use((req, _res, next) => {
-    const pagePath = req.headers.referer || 'server-side';
-    if (apiUseCount[pagePath]) {
-      apiUseCount[pagePath][req.url] = (apiUseCount[pagePath][req.url] || 0) + 1;
-    } else {
-      apiUseCount[pagePath] = { [req.url]: 1 };
-    }
-    next();
-  });
-
-  app.use(requestLogger(logTag));
-
-  return { apiUseCount };
-}
-
 // 每個請求用分隔線包起來：收到時印 ---- #編號 方法 URL ---- + headers + payload，回完印 ---- #編號 end <- 狀態碼 (耗時) ----
 // Authorization / Cookie 之類只印長度，payload 裡的密碼 / token 換成 ***。
-const QUIET_PATH = /^\/(__logs|__recordings|api-use-count|favicon\.ico)/;
+const QUIET_PATH = /^\/(__logs|__recordings|favicon\.ico)/;
 const MAX_PAYLOAD = 4000;
 const RULE = "-".repeat(16);
 

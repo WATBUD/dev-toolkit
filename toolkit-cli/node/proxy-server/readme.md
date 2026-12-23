@@ -33,3 +33,12 @@ https://url/dashboard
 http://localhost:3002/dashboard
 ```
 
+
+
+### v2（https-to-http-proxy-2.js）
+
+`exchangeToken` 請求會轉到客戶伺服器，位址從同資料夾的 `.env` 讀：
+
+```bash
+cp .env.example .env   # 填 EXTERNAL_HOST（必填）、EXTERNAL_PORT（預設 80）
+```
