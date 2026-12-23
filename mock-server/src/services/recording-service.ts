@@ -18,7 +18,7 @@ export interface RecordingRequest {
   body?: unknown;
 }
 
-// header 裡的 token / cookie 只留長度（log 和側錄共用）
+// header 裡的 token / cookie 只留長度（終端機 / log 頁面顯示用；側錄檔存原樣）
 const SECRET_HEADER = /authorization|cookie|token|secret|session|api-?key|signature|password/i;
 export function maskHeaders(h: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -32,7 +32,7 @@ export interface RecordingFile {
   [RECORDING_MARK]: 1;
   recordedAt: string; // ISO
   request: { method: string; url: string; headers?: Record<string, unknown>; payload?: unknown };
-  response: { status: number; contentType?: string };
+  response: { status: number; contentType?: string; headers?: Record<string, unknown> };
   body: unknown;
 }
 
@@ -41,7 +41,7 @@ export function unwrapRecording(json: any): any {
   return json && typeof json === 'object' && json[RECORDING_MARK] === 1 && 'body' in json ? json.body : json;
 }
 
-// 請求 body 裡的密碼 / token 之類不寫進檔案
+// 請求 body 裡的密碼 / token 之類換成 ***（給終端機 / log 頁面顯示用；側錄檔存原樣）
 const SECRET_KEY = /pass|pwd|token|secret|captcha|^otp$|^pin$/i;
 export function redact(v: unknown, depth = 0): unknown {
   if (depth > 8 || v === null || typeof v !== 'object') return v;
@@ -103,6 +103,7 @@ export class RecordingService {
     body: any,
     contentType?: string,
     request: RecordingRequest = {},
+    responseHeaders?: Record<string, unknown>,
   ): string | null {
     if (this.isBlacklisted(urlPath)) {
       console.log(`[Recording] 黑名單命中,不錄製: ${method} ${urlPath}`);
@@ -124,12 +125,15 @@ export class RecordingService {
         request: {
           method: method.toUpperCase(),
           url: request.url || urlPath,
-          ...(request.headers ? { headers: maskHeaders(request.headers) } : {}),
+          // 請求 headers / payload 原樣保存（含 Authorization、Cookie、密碼欄位），給後端當證據。
+          // 這些檔案等同登入憑證：只在本機，不進 git，不要外流。終端機和 /__logs 頁面仍只顯示遮掉的版本。
+          ...(request.headers ? { headers: { ...request.headers } } : {}),
           ...(request.body !== undefined && request.body !== null && !(typeof request.body === 'object' && Object.keys(request.body as object).length === 0)
-            ? { payload: redact(request.body) }
+            ? { payload: request.body }
             : {}),
         },
-        response: { status, ...(contentType ? { contentType } : {}) },
+        // 後端回應的 headers（x-trace-id 之類是給後端查 log 的關鍵）原樣保存
+        response: { status, ...(contentType ? { contentType } : {}), ...(responseHeaders ? { headers: { ...responseHeaders } } : {}) },
         body,
       };
       fs.writeFileSync(path.join(dayDir, `${name}.json`), JSON.stringify(file, null, 2));

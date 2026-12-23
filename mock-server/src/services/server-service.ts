@@ -256,6 +256,7 @@ export class ServerService {
                       body,
                       contentType,
                       this.requestInfo(req),
+                      proxyRes.headers as Record<string, unknown>,
                     );
                     if (saved) {
                       console.log(
@@ -377,6 +378,7 @@ export class ServerService {
                         body,
                         contentType,
                         this.requestInfo(req),
+                        proxyRes.headers as Record<string, unknown>,
                       );
                       if (saved) {
                         console.log(
