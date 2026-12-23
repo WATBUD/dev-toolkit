@@ -50,6 +50,16 @@
   aside .bar code { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
   aside #dJson { flex: 1; margin: 0; overflow: auto; padding: 10px 12px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: normal; word-break: break-all; }
   .empty { color: var(--muted); padding: 24px 14px; }
+  dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); padding: 0; min-width: 340px; }
+  dialog::backdrop { background: rgba(0,0,0,.3); }
+  .dlg { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; }
+  .dlg h2 { margin: 0 0 4px; font-size: 15px; }
+  .dlg label { color: var(--fg); cursor: default; }
+  .dlg .hint { margin: 0; color: var(--muted); font-size: 12px; }
+  .dlg .preview { margin: 0; font-weight: 600; }
+  .dlgbtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  button.danger { border-color: var(--err); color: var(--err); }
+  button.danger:disabled { opacity: .4; cursor: default; }
   .more { color: var(--muted); }
   .row.req .x { font-weight: 600; }
   .row.req .more { font-weight: 400; }
@@ -97,11 +107,25 @@
   <button id="copyAll" title="複製目前畫面上（符合篩選）的所有 log">複製全部</button>
   <button id="pause">暫停</button>
   <button id="clear" title="清空 server 端保留的 log">清空</button>
+  <button id="cleanRec" title="刪除舊的側錄檔">清除側錄…</button>
   <span class="spacer"></span>
   <span class="status" id="status">連線中…</span>
 </header>
 <main>
   <div id="log"><div class="empty">等待 log…</div></div>
+  <dialog id="cleanDlg">
+    <form method="dialog" class="dlg">
+      <h2>清除側錄</h2>
+      <label>專案 <select id="cProject"><option value="">全部專案</option></select></label>
+      <label>保留最近 <input id="cDays" type="number" min="0" value="7" style="width:5em"> 天（含今天），更早的刪掉</label>
+      <p class="hint">填 0 = 全部刪掉。只刪日期資料夾裡的側錄檔，mock.json 等不會動。</p>
+      <p id="cPreview" class="preview">計算中…</p>
+      <div class="dlgbtns">
+        <button value="cancel">取消</button>
+        <button id="cDo" value="ok" class="danger" disabled>刪除</button>
+      </div>
+    </form>
+  </dialog>
   <aside id="detail" hidden>
     <div class="bar">
       <code id="dName"></code>
@@ -373,6 +397,46 @@
   };
 
   $("showDetail").addEventListener("change", () => document.body.classList.toggle("no-detail", !$("showDetail").checked));
+  // ---- 清除側錄 ----
+  const dlg = $("cleanDlg");
+  let previewTimer = 0;
+  async function cleanupCall(dryRun) {
+    const r = await fetch("/__recordings/cleanup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project: $("cProject").value, keepDays: Number($("cDays").value), dryRun }),
+    });
+    return r.json();
+  }
+  async function preview() {
+    $("cDo").disabled = true;
+    const days = Number($("cDays").value);
+    if (!Number.isInteger(days) || days < 0) { $("cPreview").textContent = "天數要是 0 以上的整數"; return; }
+    $("cPreview").textContent = "計算中…";
+    const j = await cleanupCall(true);
+    if (j.error) { $("cPreview").textContent = j.error; return; }
+    $("cPreview").textContent = j.files ? `會刪掉 ${j.files} 個側錄檔（${j.days} 個日期資料夾）` : "沒有符合的側錄檔";
+    $("cDo").disabled = !j.files;
+  }
+  $("cleanRec").onclick = async () => {
+    const list = await fetch("/__recordings/projects").then((r) => r.json()).catch(() => []);
+    const sel = $("cProject"), cur = sel.value || projectSel.value;
+    sel.length = 1;
+    for (const id of list) sel.add(new Option(id, id));
+    sel.value = list.includes(cur) ? cur : "";
+    dlg.showModal();
+    preview();
+  };
+  $("cProject").onchange = preview;
+  $("cDays").oninput = () => { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 250); };
+  $("cDo").onclick = async (ev) => {
+    ev.preventDefault();
+    const j = await cleanupCall(false);
+    $("cPreview").textContent = j.error ? j.error : `已刪掉 ${j.files} 個側錄檔`;
+    $("cDo").disabled = true;
+    setTimeout(() => dlg.close(), 1200);
+  };
+
   connect();
 })();
 </script>

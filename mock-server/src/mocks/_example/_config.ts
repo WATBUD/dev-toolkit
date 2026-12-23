@@ -6,7 +6,6 @@ export const apiExperimentConfig = {
   // 有設 TARGET_URL 時才用得到：只有這裡列出的 API 走假資料，其他轉給真正的後端
   mockPaths: [] as string[],
   // 側錄：每次打 upstream 的回應都存成 <API 資料夾>/YYYY-MM-DD/HHmmss.json（請求資訊 + body）
-  // 超過 N 天的日期資料夾自動刪掉；null = 全部保留
-  recordingKeepDays: null as number | null,
+  // 要清舊的側錄到 /__logs 頁面按「清除側錄」
   recordingBlacklist: [] as string[],
 };

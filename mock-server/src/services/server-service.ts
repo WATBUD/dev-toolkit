@@ -182,7 +182,7 @@ export class ServerService {
       });
       if (result.created) {
         console.log(
-          `${this.logTag} [Generator] 新 endpoint ${method} ${routePath} -> 已生成 ${result.handlerFile} + normal.json`,
+          `${this.logTag} [Generator] 新 endpoint ${method} ${routePath} -> 已生成 ${result.handlerFile} + mock.json`,
         );
       }
     } catch (err) {
@@ -445,6 +445,17 @@ export class ServerService {
   }
 
   public start(): void {
+    const onError = (port: number, what: string) => (err: NodeJS.ErrnoException) => {
+      if (err.code === "EADDRINUSE") {
+        console.error(`${this.logTag} ❌ ${what} port ${port} 已被其他程式占用。請關掉占用的程式，或在 .env 改這個專案的 port。`);
+      } else {
+        console.error(`${this.logTag} ❌ ${what} 啟動失敗:`, err.message);
+      }
+      process.exit(1);
+    };
+    this.server.on("error", onError(this.port, "主伺服器"));
+    this.signalRServer.on("error", onError(this.websocketPort, "SignalR"));
+    this.proxyServer.on("error", onError(this.proxyPort, "純代理"));
     this.server.listen(this.port, () => {
       console.log(
         `${this.logTag} ⚡️ 主伺服器執行於 http://localhost:${this.port}`,

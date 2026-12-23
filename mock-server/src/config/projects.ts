@@ -80,9 +80,9 @@ function validate(list: ProjectConfig[]): ProjectConfig[] {
 const defaults: ProjectConfig[] = [
   {
     id: assertSafeId(process.env.EXAMPLE_PROJECT_ID?.trim() || "_example", "EXAMPLE_PROJECT_ID"),
-    port: 3200,
-    wsPort: 8080,
-    proxyPort: 3201,
+    port: toPort(process.env.EXAMPLE_PORT, 3200, "EXAMPLE_PORT"),
+    wsPort: toPort(process.env.EXAMPLE_WS_PORT, 8080, "EXAMPLE_WS_PORT"),
+    proxyPort: toPort(process.env.EXAMPLE_PROXY_PORT, 3201, "EXAMPLE_PROXY_PORT"),
     targetUrl: process.env.EXAMPLE_TARGET_URL?.trim() || undefined,
   },
 ];

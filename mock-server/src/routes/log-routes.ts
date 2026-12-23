@@ -1,12 +1,13 @@
 import fs from "fs";
 import path from "path";
 import express, { Router, Request, Response, NextFunction } from "express";
-import { recentLogs, subscribeLogs, clearLogs } from "../services/log-service";
-import { unwrapRecording } from "../services/recording-service";
+import { recentLogs, subscribeLogs, clearLogs, getKnownProjects } from "../services/log-service";
+import { unwrapRecording, cleanupRecordings } from "../services/recording-service";
 
 // /__logs           即時 log 網頁
 // /__logs/stream    SSE：先送最近的 log，之後每行即時推送
 // /__recordings/file?project=&path=   看某個側錄檔（網頁上點 log 裡的檔名）
+// POST /__recordings/cleanup { project, keepDays, dryRun }   清除側錄（保留最近 N 天；project 空字串 = 全部專案）
 // POST /__recordings/pin { project, path }   把側錄檔的 body 存成該 API 的 mock.json，並重啟讓 handler 讀到
 //
 // server 綁在所有網卡上（手機要連），但 log 和側錄檔可能含 token / 個資，所以只准本機開。
@@ -54,6 +55,31 @@ export function createLogRouter(mocksRoot: string): Router {
   router.post("/__logs/clear", localOnly, (_req, res) => {
     clearLogs();
     res.json({ ok: true });
+  });
+
+  router.get("/__recordings/projects", localOnly, (_req, res) => {
+    res.json(getKnownProjects());
+  });
+
+  router.post("/__recordings/cleanup", localOnly, express.json(), (req, res) => {
+    const project = String(req.body?.project || "");
+    const keepDays = Number(req.body?.keepDays);
+    const dryRun = req.body?.dryRun !== false;
+    const known = getKnownProjects();
+    if (!Number.isInteger(keepDays) || keepDays < 0 || (project && !known.includes(project))) {
+      res.status(400).json({ error: "參數不合法" });
+      return;
+    }
+    const targets = project ? [project] : known;
+    let days = 0, files = 0;
+    for (const id of targets) {
+      const r = cleanupRecordings(path.join(mocksRoot, id), keepDays, dryRun);
+      days += r.days; files += r.files;
+    }
+    if (!dryRun) {
+      console.log(`[Recording] 🧹 清除側錄（${project || "全部專案"}，保留最近 ${keepDays} 天）：刪掉 ${files} 個檔、${days} 個日期資料夾`);
+    }
+    res.json({ dryRun, days, files });
   });
 
   router.post("/__recordings/pin", localOnly, express.json(), (req, res) => {

@@ -24,6 +24,10 @@ export function setKnownProjects(ids: string[]): void {
   knownProjects = new Set(ids);
 }
 
+export function getKnownProjects(): string[] {
+  return [...knownProjects];
+}
+
 const ANSI = /\x1b\[[0-9;]*m/g;
 
 function push(level: LogLevel, args: unknown[]): void {

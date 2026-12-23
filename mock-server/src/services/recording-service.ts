@@ -58,7 +58,6 @@ const DAY_DIR = /^\d{4}-\d{2}-\d{2}$/;
 
 export class RecordingService {
   private mocksDir: string;
-  private lastCleanupDay = '';
 
   constructor(baseDir: string, private config: any) {
     this.mocksDir = baseDir;
@@ -140,7 +139,6 @@ export class RecordingService {
       if (status < 400 && this.isEmptyMock(path.join(apiDir, 'mock.json'))) {
         fs.writeFileSync(path.join(apiDir, 'mock.json'), JSON.stringify(body, null, 2));
       }
-      this.cleanupOldDays();
       return `${this.folderOf(urlPath)}/${day}/${name}`;
     } catch (err) {
       console.error(`[Recording] 儲存失敗 ${method} ${urlPath}:`, err);
@@ -157,31 +155,6 @@ export class RecordingService {
     } catch {
       return false; // 格式壞掉的不要動，留給人修
     }
-  }
-
-  // _config.ts 的 recordingKeepDays：保留最近 N 天的側錄，舊的日期資料夾刪掉；沒設（null）= 全部保留
-  private cleanupOldDays(): void {
-    const keep = Number(this.config.recordingKeepDays);
-    if (!(keep > 0)) return;
-    const today = new Date().toDateString();
-    if (this.lastCleanupDay === today) return; // 一天最多掃一次
-    this.lastCleanupDay = today;
-    const cutoff = new Date();
-    cutoff.setHours(0, 0, 0, 0);
-    cutoff.setDate(cutoff.getDate() - (keep - 1));
-    let removed = 0;
-    for (const api of fs.readdirSync(this.mocksDir, { withFileTypes: true })) {
-      if (!api.isDirectory() || api.name.startsWith('_')) continue;
-      const apiDir = path.join(this.mocksDir, api.name);
-      for (const day of fs.readdirSync(apiDir).filter((n) => DAY_DIR.test(n))) {
-        const [y, m, d] = day.split('-').map(Number);
-        const date = new Date(y, m - 1, d);
-        if (Number.isNaN(date.getTime()) || date >= cutoff) continue;
-        fs.rmSync(path.join(apiDir, day), { recursive: true, force: true });
-        removed++;
-      }
-    }
-    if (removed) console.log(`[Recording] 已清掉 ${keep} 天前的側錄：${removed} 個日期資料夾`);
   }
 
   // Fallback when no MSW handler matched: serve <folder>/mock.json if it exists.
@@ -216,4 +189,31 @@ export class RecordingService {
     }
     return items;
   }
+}
+
+/**
+ * 清除側錄：保留最近 keepDays 天（含今天），更早的日期資料夾整個刪掉；keepDays=0 = 全部刪。
+ * dryRun=true 只算會刪幾個，不動檔案。給 /__logs 頁面的「清除側錄」用。
+ */
+export function cleanupRecordings(projectDir: string, keepDays: number, dryRun: boolean): { days: number; files: number } {
+  const result = { days: 0, files: 0 };
+  if (!fs.existsSync(projectDir)) return result;
+  const cutoff = new Date();
+  cutoff.setHours(0, 0, 0, 0);
+  cutoff.setDate(cutoff.getDate() - Math.max(keepDays - 1, 0));
+  const deleteAll = keepDays <= 0;
+  for (const api of fs.readdirSync(projectDir, { withFileTypes: true })) {
+    if (!api.isDirectory() || api.name.startsWith('_')) continue;
+    const apiDir = path.join(projectDir, api.name);
+    for (const day of fs.readdirSync(apiDir).filter((n) => DAY_DIR.test(n))) {
+      const [y, m, d] = day.split('-').map(Number);
+      const date = new Date(y, m - 1, d);
+      if (Number.isNaN(date.getTime()) || (!deleteAll && date >= cutoff)) continue;
+      const dayDir = path.join(apiDir, day);
+      result.days++;
+      result.files += fs.readdirSync(dayDir).filter((f) => f.endsWith('.json')).length;
+      if (!dryRun) fs.rmSync(dayDir, { recursive: true, force: true });
+    }
+  }
+  return result;
 }
