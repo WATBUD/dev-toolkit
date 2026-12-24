@@ -44,11 +44,22 @@
   .s2 { color: var(--ok); font-weight: 600; } .s4, .s5 { color: var(--err); font-weight: 600; }
   a.rec { color: var(--accent); cursor: pointer; text-decoration: underline; }
   mark { background: var(--mark); color: inherit; }
-  aside { width: min(46vw, 640px); border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; }
-  aside[hidden] { display: none; }
-  aside .bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-  aside .bar code { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-  aside #dJson { flex: 1; margin: 0; overflow: auto; padding: 10px 12px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: normal; word-break: break-all; }
+  /* 上方分頁：所有分頁同字型、同高度；目前分頁用強調色＋底線 */
+  nav#tabs { display: flex; align-items: stretch; gap: 4px; height: 40px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
+  nav#tabs h1 { display: flex; align-items: center; font-size: 14px; margin: 0 14px 0 0; font-weight: 600; white-space: nowrap; }
+  .tab { display: inline-flex; align-items: center; gap: 6px; min-width: 96px; max-width: 240px; height: 100%; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font: 500 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; white-space: nowrap; flex-shrink: 0; }
+  .tab:hover { background: var(--hover); color: var(--fg); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); background: none; font-weight: 600; }
+  .tab .tname { flex: 1; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+  .tab .tdot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; flex-shrink: 0; }
+  .tab .tx { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; color: var(--muted); font-size: 13px; line-height: 1; flex-shrink: 0; }
+  .tab .tx:hover { background: var(--err-bg); color: var(--err); }
+  body.on-rec header { display: none; }
+  #rec { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #rec[hidden], #log[hidden] { display: none; }
+  #rec .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  #rec .bar code { flex: 1; min-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  #rec #dJson { flex: 1; margin: 0; overflow: auto; padding: 10px 14px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: normal; word-break: break-all; }
   .empty { color: var(--muted); padding: 24px 14px; }
   dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); padding: 0; min-width: 340px; }
   dialog::backdrop { background: rgba(0,0,0,.3); }
@@ -79,6 +90,17 @@
   @media (prefers-color-scheme: dark) { .jk { color: #c4a7ff; } .js { color: #5bd08a; } .jn { color: #7aa2ff; } .jb { color: #f0b24c; } }
   .jprev, .jcount { color: var(--muted); }
   .row { position: relative; }
+  /* 右鍵選單（仿 DevTools） */
+  #ctx { position: fixed; z-index: 50; min-width: 200px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); font: 12px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  #ctx[hidden] { display: none; }
+  #ctx .ci { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 6px 10px; border: 0; border-radius: 5px; background: none; color: var(--fg); text-align: left; }
+  #ctx .ci:hover:not(:disabled) { background: var(--accent); color: #fff; }
+  #ctx .ci:disabled { color: var(--muted); opacity: .5; cursor: default; }
+  #ctx .ci small { color: inherit; opacity: .6; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #ctx hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+  .jv .ctx-on > summary, .jv .jline.ctx-on { background: var(--hover); outline: 1px solid var(--accent); border-radius: 3px; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; padding: 6px 14px; border-radius: 6px; background: var(--fg); color: var(--bg); font-size: 12px; opacity: 0; transition: opacity .15s; pointer-events: none; }
+  #toast.show { opacity: .92; }
   /* 複製 icon */
   button.ic { display: inline-flex; align-items: center; justify-content: center; vertical-align: -2px; width: 18px; height: 16px; padding: 0; margin: 0 4px; border: 0; background: none; color: var(--muted); opacity: .55; cursor: pointer; }
   button.ic:hover { opacity: 1; color: var(--accent); background: var(--hover); }
@@ -88,13 +110,15 @@
   @media (max-width: 760px) {
     input[type=search] { width: 100%; }
     .row { grid-template-columns: 1fr; gap: 0; }
-    aside { position: fixed; inset: 0; width: auto; z-index: 5; }
   }
 </style>
 </head>
 <body>
+<nav id="tabs">
+  <h1>mock-server</h1>
+  <button class="tab active" data-tab="log"><span class="tdot"></span><span class="tname">即時 log</span></button>
+</nav>
 <header>
-  <h1>mock-server log</h1>
   <select id="project" title="專案"><option value="">全部專案</option></select>
   <select id="level" title="層級">
     <option value="">全部層級</option>
@@ -126,18 +150,21 @@
       </div>
     </form>
   </dialog>
-  <aside id="detail" hidden>
+  <section id="rec" hidden>
     <div class="bar">
       <code id="dName"></code>
+      <button id="dExpand" title="展開 / 收合所有層級">全部展開</button>
       <button id="dCopy" title="複製填進 _config.ts scenarios 的名稱">複製名稱</button>
       <button class="ic" id="dCopyJson" title="複製 JSON"></button>
       <button id="dPin" title="把這筆的 body 存成這支 API 的 mock.json（useMockResponse=true 時回它）">設為 mock</button>
       <button id="dBody">只看 body</button>
-      <button id="dClose">關閉</button>
+      <button id="dClose">關閉分頁</button>
     </div>
     <div id="dJson" class="jv"></div>
-  </aside>
+  </section>
 </main>
+<div id="ctx" hidden></div>
+<div id="toast"></div>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -197,29 +224,32 @@
     const t = JSON.stringify(v);
     return esc(t.length > 120 ? t.slice(0, 120) + "…" : t);
   }
-  function node(v, key, depth) {
+  // 每個節點帶 data-p（從根算起的路徑），右鍵選單靠它找回值
+  function node(v, key, depth, path) {
     const k = key === null ? "" : `<span class="jk">${esc(typeof key === "number" ? String(key) : `"${key}"`)}</span>: `;
-    if (!isObj(v)) return `<div class="jline">${k}${prim(v)}</div>`;
+    const pa = ` data-p="${esc(JSON.stringify(path))}"`;
+    if (!isObj(v)) return `<div class="jline"${pa}>${k}${prim(v)}</div>`;
     const arr = Array.isArray(v);
     const entries = arr ? v.map((x, i) => [i, x]) : Object.entries(v);
     const [o, c] = arr ? ["[", "]"] : ["{", "}"];
-    if (!entries.length) return `<div class="jline">${k}${o}${c}</div>`;
+    if (!entries.length) return `<div class="jline"${pa}>${k}${o}${c}</div>`;
     const open = depth < 2 && entries.length <= 50 ? " open" : "";
     const count = `<span class="jcount">${entries.length} ${arr ? "項" : "欄"}</span>`;
-    return `<details${open}><summary>${k}${o} <span class="jprev">${preview(v)}</span> ${count}</summary>` +
-      `<div class="jc">${entries.map(([kk, x]) => node(x, arr ? kk : kk, depth + 1)).join("")}</div><div class="jline">${c}</div></details>`;
+    return `<details${open}${pa}><summary>${k}${o} <span class="jprev">${preview(v)}</span> ${count}</summary>` +
+      `<div class="jc">${entries.map(([kk, x]) => node(x, kk, depth + 1, path.concat([kk]))).join("")}</div><div class="jline">${c}</div></details>`;
   }
   function jsonBlock(label, v, openTop) {
     const id = keep(v);
     const inner = isObj(v)
-      ? (Array.isArray(v) ? v.map((x, i) => node(x, i, 1)) : Object.entries(v).map(([k, x]) => node(x, k, 1))).join("")
-      : node(v, null, 1);
-    return `<div class="jblk jv"><details${openTop ? " open" : ""}><summary><span class="jl">${esc(label)}</span> ` +
+      ? (Array.isArray(v) ? v.map((x, i) => node(x, i, 1, [i])) : Object.entries(v).map(([k, x]) => node(x, k, 1, [k]))).join("")
+      : node(v, null, 1, []);
+    return `<div class="jblk jv" data-root="${id}"><details${openTop ? " open" : ""} data-p="[]"><summary><span class="jl">${esc(label)}</span> ` +
       `<span class="jprev">${preview(v)}</span><button class="ic cp" data-j="${id}" title="複製 ${esc(label)} JSON">${ICON_COPY}</button></summary>` +
       `<div class="jc">${inner}</div></details></div>`;
   }
   function jsonRoot(v) {
-    return isObj(v) ? `<div class="jv">${node(v, null, 0)}</div>` : `<div class="jv">${prim(v)}</div>`;
+    const id = keep(v);
+    return `<div class="jv" data-root="${id}">${isObj(v) ? node(v, null, 0, []) : `<div class="jline" data-p="[]">${prim(v)}</div>`}</div>`;
   }
 
   // headers 預設收起（只露一行預覽），payload 預設展開
@@ -353,26 +383,89 @@
     all = []; pending = []; redraw();
   };
 
-  // 側錄檔檢視
-  let cur = null, bodyOnly = false, curJson = null;
-  async function openRec(project, p) {
-    cur = { project, p };
-    $("detail").hidden = false;
-    $("dName").textContent = p;
-    $("dJson").textContent = "讀取中…";
-    try {
-      const r = await fetch(`/__recordings/file?project=${encodeURIComponent(project)}&path=${encodeURIComponent(p)}${bodyOnly ? "&body=1" : ""}`);
-      curJson = await r.json();
-      $("dJson").innerHTML = jsonRoot(curJson);
-    } catch (err) { $("dJson").textContent = String(err); }
+  // ---- 側錄檔：每筆開一個上方分頁 ----
+  const tabsEl = $("tabs");
+  let recTabs = [], active = "log", tabSeq = 0;
+  const curTab = () => recTabs.find((t) => t.id === active) || null;
+
+  function drawTabs() {
+    tabsEl.querySelectorAll(".tab[data-rec]").forEach((b) => b.remove());
+    for (const t of recTabs) {
+      const b = document.createElement("button");
+      b.className = "tab"; b.dataset.tab = t.id; b.dataset.rec = "1"; b.title = `${t.project} / ${t.p}`;
+      b.innerHTML = `<span class="tname">${esc(t.p.split("/")[0].replace(/^api(AppService)?/, ""))} · ${esc(t.p.split("/").pop())}</span><span class="tx" title="關閉分頁">×</span>`;
+      tabsEl.appendChild(b);
+    }
+    tabsEl.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === active));
   }
+  function setExpandLabel(t) { $("dExpand").textContent = t && t.expanded ? "全部收合" : "全部展開"; }
+  function showRec(t) {
+    $("dName").textContent = `${t.project} / ${t.p}`;
+    $("dBody").classList.toggle("on", t.bodyOnly);
+    setExpandLabel(t);
+    if (t.json === undefined) { $("dJson").textContent = "讀取中…"; return; }
+    $("dJson").innerHTML = t.error ? esc(t.error) : jsonRoot(t.json);
+    if (t.expanded) $("dJson").querySelectorAll("details").forEach((d) => (d.open = true));
+  }
+  async function load(t) {
+    t.json = undefined; t.error = null;
+    if (active === t.id) showRec(t);
+    try {
+      const r = await fetch(`/__recordings/file?project=${encodeURIComponent(t.project)}&path=${encodeURIComponent(t.p)}${t.bodyOnly ? "&body=1" : ""}`);
+      t.json = await r.json();
+    } catch (err) { t.json = null; t.error = String(err); }
+    if (active === t.id) showRec(t);
+  }
+  function activate(id) {
+    active = id;
+    const onLog = id === "log";
+    document.body.classList.toggle("on-rec", !onLog);
+    $("log").hidden = !onLog; $("rec").hidden = onLog;
+    drawTabs();
+    if (onLog) { if ($("follow").checked) logEl.scrollTop = logEl.scrollHeight; }
+    else showRec(curTab());
+  }
+  function closeTab(id) {
+    const i = recTabs.findIndex((t) => t.id === id);
+    if (i < 0) return;
+    recTabs.splice(i, 1);
+    if (active === id) activate(recTabs[i] ? recTabs[i].id : recTabs[i - 1] ? recTabs[i - 1].id : "log");
+    else drawTabs();
+  }
+  function openRec(project, p) {
+    let t = recTabs.find((x) => x.project === project && x.p === p);
+    if (!t) {
+      t = { id: `r${++tabSeq}`, project, p, bodyOnly: false, expanded: true };
+      recTabs.push(t);
+      load(t);
+    }
+    activate(t.id);
+  }
+  tabsEl.addEventListener("click", (ev) => {
+    const b = ev.target.closest(".tab");
+    if (!b) return;
+    if (ev.target.closest(".tx")) closeTab(b.dataset.tab);
+    else activate(b.dataset.tab);
+  });
+  tabsEl.addEventListener("auxclick", (ev) => { // 中鍵關分頁
+    const b = ev.target.closest(".tab[data-rec]");
+    if (b && ev.button === 1) closeTab(b.dataset.tab);
+  });
   logEl.addEventListener("click", (ev) => {
     const a = ev.target.closest("a.rec");
     if (a) openRec(a.dataset.project, a.dataset.path);
   });
-  $("dCopyJson").onclick = () => { if (curJson !== null) copyText($("dCopyJson"), JSON.stringify(curJson, null, 2)); };
-  $("dClose").onclick = () => { $("detail").hidden = true; };
+  $("dExpand").onclick = () => {
+    const t = curTab(); if (!t) return;
+    t.expanded = !t.expanded;
+    $("dJson").querySelectorAll("details").forEach((d) => (d.open = t.expanded));
+    if (!t.expanded) { $("dJson").innerHTML = t.json != null ? jsonRoot(t.json) : $("dJson").innerHTML; } // 收合 = 回到預設層級
+    setExpandLabel(t);
+  };
+  $("dCopyJson").onclick = () => { const t = curTab(); if (t && t.json != null) copyText($("dCopyJson"), JSON.stringify(t.json, null, 2)); };
+  $("dClose").onclick = () => { if (curTab()) closeTab(active); };
   $("dPin").onclick = async () => {
+    const cur = curTab();
     if (!cur) return;
     const api = cur.p.split("/")[0];
     if (!confirm(`把這筆存成 ${api}/mock.json？\n原本的 mock.json 會被取代，mock-server 會自動重啟。`)) return;
@@ -386,14 +479,13 @@
     else alert(`失敗：${j.error || r.status}`);
   };
   $("dBody").onclick = () => {
-    bodyOnly = !bodyOnly;
-    $("dBody").classList.toggle("on", bodyOnly);
-    if (cur) openRec(cur.project, cur.p);
+    const t = curTab(); if (!t) return;
+    t.bodyOnly = !t.bodyOnly;
+    load(t);
   };
   $("dCopy").onclick = () => {
-    if (!cur) return;
-    const name = cur.p.split("/").slice(1).join("/"); // 去掉 API 資料夾 → 2026-12-22/153012
-    navigator.clipboard.writeText(name).then(() => { $("dCopy").textContent = "已複製"; setTimeout(() => ($("dCopy").textContent = "複製名稱"), 1200); });
+    const t = curTab(); if (!t) return;
+    copyText($("dCopy"), t.p.split("/").slice(1).join("/")); // 去掉 API 資料夾 → 2026-12-22/153012
   };
 
   $("showDetail").addEventListener("change", () => document.body.classList.toggle("no-detail", !$("showDetail").checked));
@@ -408,7 +500,7 @@
     });
     return r.json();
   }
-  async function preview() {
+  async function previewCleanup() {
     $("cDo").disabled = true;
     const days = Number($("cDays").value);
     if (!Number.isInteger(days) || days < 0) { $("cPreview").textContent = "天數要是 0 以上的整數"; return; }
@@ -425,10 +517,10 @@
     for (const id of list) sel.add(new Option(id, id));
     sel.value = list.includes(cur) ? cur : "";
     dlg.showModal();
-    preview();
+    previewCleanup();
   };
-  $("cProject").onchange = preview;
-  $("cDays").oninput = () => { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 250); };
+  $("cProject").onchange = previewCleanup;
+  $("cDays").oninput = () => { clearTimeout(previewTimer); previewTimer = setTimeout(previewCleanup, 250); };
   $("cDo").onclick = async (ev) => {
     ev.preventDefault();
     const j = await cleanupCall(false);
@@ -436,6 +528,77 @@
     $("cDo").disabled = true;
     setTimeout(() => dlg.close(), 1200);
   };
+
+  // ---- 右鍵選單：在 JSON 樹任何一層按右鍵，複製那一層 ----
+  const ctx = $("ctx");
+  let ctxTarget = null;
+  const IDENT = /^[A-Za-z_$][\w$]*$/;
+  function fmtPath(path) {
+    return path.map((k, i) => typeof k === "number" ? `[${k}]` : IDENT.test(k) ? (i ? "." : "") + k : `[${JSON.stringify(k)}]`).join("");
+  }
+  function toast(msg) {
+    const t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 1200);
+  }
+  function hideCtx() {
+    ctx.hidden = true;
+    if (ctxTarget) ctxTarget.el.classList.remove("ctx-on");
+    ctxTarget = null;
+  }
+  function copyAndToast(text, what) {
+    writeClipboard(text).then(() => toast(`已複製${what}`), () => alert("複製失敗，瀏覽器不允許存取剪貼簿"));
+  }
+  document.addEventListener("contextmenu", (ev) => {
+    const el = ev.target.closest(".jv [data-p]");
+    const rootEl = el && el.closest("[data-root]");
+    if (!el || !rootEl) { hideCtx(); return; } // 樹以外照常用瀏覽器選單
+    ev.preventDefault();
+    hideCtx();
+    const path = JSON.parse(el.dataset.p);
+    let v = jsonStore.get(Number(rootEl.dataset.root));
+    if (v === undefined) { toast("這筆資料太舊，已從記憶體移除"); return; }
+    for (const k of path) v = v == null ? undefined : v[k];
+    ctxTarget = { el, path, v };
+    el.classList.add("ctx-on");
+    const obj = isObj(v), isDetails = el.tagName === "DETAILS";
+    const key = path.length ? path[path.length - 1] : null;
+    const p = fmtPath(path);
+    const item = (act, label, hint, disabled) =>
+      `<button class="ci" data-act="${act}"${disabled ? " disabled" : ""}><span>${label}</span>${hint ? `<small>${esc(hint)}</small>` : ""}</button>`;
+    ctx.innerHTML =
+      item("value", obj ? "複製 object（排版 JSON）" : "複製值", obj ? (Array.isArray(v) ? `${v.length} 項` : `${Object.keys(v).length} 欄`) : "") +
+      (obj ? item("min", "複製為單行 JSON", "") : item("json", "複製為 JSON 字串", "")) +
+      item("pair", "複製 key: value", "", key === null) +
+      "<hr>" +
+      item("path", "複製屬性路徑", p || "（根）", !path.length) +
+      item("key", "複製 key", key === null ? "" : String(key), key === null) +
+      (isDetails ? "<hr>" + item("expand", "展開這層全部", "") + item("collapse", "收合這層全部", "") : "");
+    ctx.hidden = false;
+    const r = ctx.getBoundingClientRect();
+    ctx.style.left = Math.min(ev.clientX, innerWidth - r.width - 8) + "px";
+    ctx.style.top = Math.min(ev.clientY, innerHeight - r.height - 8) + "px";
+  });
+  ctx.addEventListener("click", (ev) => {
+    const b = ev.target.closest(".ci");
+    if (!b || b.disabled || !ctxTarget) return;
+    const { el, path, v } = ctxTarget;
+    const key = path[path.length - 1];
+    switch (b.dataset.act) {
+      case "value": copyAndToast(isObj(v) ? JSON.stringify(v, null, 2) : v === null ? "null" : String(v), isObj(v) ? " object" : "值"); break;
+      case "min": copyAndToast(JSON.stringify(v), "單行 JSON"); break;
+      case "json": copyAndToast(JSON.stringify(v), " JSON 字串"); break;
+      case "pair": copyAndToast(`${JSON.stringify(String(key))}: ${JSON.stringify(v, null, 2)}`, " key: value"); break;
+      case "path": copyAndToast(fmtPath(path), "路徑"); break;
+      case "key": copyAndToast(String(key), " key"); break;
+      case "expand": el.open = true; el.querySelectorAll("details").forEach((d) => (d.open = true)); break;
+      case "collapse": el.querySelectorAll("details").forEach((d) => (d.open = false)); break;
+    }
+    hideCtx();
+  });
+  document.addEventListener("click", (ev) => { if (!ev.target.closest("#ctx")) hideCtx(); });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") hideCtx(); });
+  window.addEventListener("blur", hideCtx);
+  document.addEventListener("scroll", hideCtx, true);
 
   connect();
 })();

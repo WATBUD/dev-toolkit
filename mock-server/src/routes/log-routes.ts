@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import express, { Router, Request, Response, NextFunction } from "express";
 import { recentLogs, subscribeLogs, clearLogs, getKnownProjects } from "../services/log-service";
-import { unwrapRecording, cleanupRecordings } from "../services/recording-service";
+import { bodyOf, isRecordingPath, cleanupRecordings } from "../services/recording-service";
 
 // /__logs           即時 log 網頁
 // /__logs/stream    SSE：先送最近的 log，之後每行即時推送
@@ -85,7 +85,7 @@ export function createLogRouter(mocksRoot: string): Router {
   router.post("/__recordings/pin", localOnly, express.json(), (req, res) => {
     const project = String(req.body?.project || "");
     const rel = String(req.body?.path || "").replace(/\.json$/, "");
-    if (!SAFE_NAME.test(project) || !SAFE_PATH.test(rel) || rel.split("/").includes("..")) {
+    if (!SAFE_NAME.test(project) || !SAFE_PATH.test(rel) || rel.split("/").includes("..") || !isRecordingPath(rel)) {
       res.status(400).json({ error: "參數不合法" });
       return;
     }
@@ -97,7 +97,7 @@ export function createLogRouter(mocksRoot: string): Router {
       return;
     }
     try {
-      const body = unwrapRecording(JSON.parse(fs.readFileSync(file, "utf8")));
+      const body = bodyOf(rel, JSON.parse(fs.readFileSync(file, "utf8")));
       fs.writeFileSync(path.join(apiDir, "mock.json"), JSON.stringify(body, null, 2));
       console.log(`[${project}] 📌 已設為 mock：${rel} → ${path.basename(apiDir)}/mock.json（重啟中）`);
       // handler 用靜態 import 讀 mock.json，要重啟才會讀到新內容
@@ -122,7 +122,7 @@ export function createLogRouter(mocksRoot: string): Router {
     }
     try {
       const json = JSON.parse(fs.readFileSync(file, "utf8"));
-      res.json(req.query.body === "1" ? unwrapRecording(json) : json);
+      res.json(req.query.body === "1" ? bodyOf(rel, json) : json);
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
     }

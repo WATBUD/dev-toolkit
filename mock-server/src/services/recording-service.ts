@@ -10,8 +10,6 @@ import { urlToFolderName, stripQuery } from '../utils/path-utils';
 // 只有它還不存在或還是空的占位 {} 時，才用第一筆成功（HTTP < 400）的回應當初始內容。
 // 要換內容：直接改 mock.json，或在 /__logs 點開側錄檔按「設為 mock」。
 
-export const RECORDING_MARK = '__recording';
-
 export interface RecordingRequest {
   url?: string; // 含 query 的原始 URL
   headers?: Record<string, unknown>;
@@ -29,16 +27,18 @@ export function maskHeaders(h: Record<string, unknown>): Record<string, unknown>
 }
 
 export interface RecordingFile {
-  [RECORDING_MARK]: 1;
-  recordedAt: string; // ISO
   request: { method: string; url: string; headers?: Record<string, unknown>; payload?: unknown };
-  response: { status: number; contentType?: string; headers?: Record<string, unknown> };
-  body: unknown;
+  response: { status: number; contentType?: string; headers?: Record<string, unknown>; body: unknown };
 }
 
-/** 讀檔時用：側錄檔回 body，一般 mock json 原樣回 */
-export function unwrapRecording(json: any): any {
-  return json && typeof json === 'object' && json[RECORDING_MARK] === 1 && 'body' in json ? json.body : json;
+/** 側錄檔一定放在日期資料夾裡：<API 資料夾>/YYYY-MM-DD/HHmmss(.json)，或 scenarios 寫的 YYYY-MM-DD/HHmmss */
+export function isRecordingPath(relPath: string): boolean {
+  return /(^|\/)\d{4}-\d{2}-\d{2}\/[\w-]+(\.json)?$/.test(relPath);
+}
+
+/** 讀檔時用：側錄檔（看位置判斷）回 response.body，其他 json 原樣回 */
+export function bodyOf(relPath: string, json: any): any {
+  return isRecordingPath(relPath) ? json?.response?.body : json;
 }
 
 // 請求 body 裡的密碼 / token 之類換成 ***（給終端機 / log 頁面顯示用；側錄檔存原樣）
@@ -119,8 +119,6 @@ export class RecordingService {
       for (let i = 2; fs.existsSync(path.join(dayDir, `${name}.json`)); i++) name = `${stem}-${i}`;
 
       const file: RecordingFile = {
-        [RECORDING_MARK]: 1,
-        recordedAt: now.toISOString(),
         request: {
           method: method.toUpperCase(),
           url: request.url || urlPath,
@@ -132,8 +130,12 @@ export class RecordingService {
             : {}),
         },
         // 後端回應的 headers（x-trace-id 之類是給後端查 log 的關鍵）原樣保存
-        response: { status, ...(contentType ? { contentType } : {}), ...(responseHeaders ? { headers: { ...responseHeaders } } : {}) },
-        body,
+        response: {
+          status,
+          ...(contentType ? { contentType } : {}),
+          ...(responseHeaders ? { headers: { ...responseHeaders } } : {}),
+          body,
+        },
       };
       fs.writeFileSync(path.join(dayDir, `${name}.json`), JSON.stringify(file, null, 2));
       if (status < 400 && this.isEmptyMock(path.join(apiDir, 'mock.json'))) {
