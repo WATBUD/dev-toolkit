@@ -3,11 +3,14 @@ import path from "path";
 import express, { Router, Request, Response, NextFunction } from "express";
 import { recentLogs, subscribeLogs, clearLogs, getKnownProjects } from "../services/log-service";
 import { bodyOf, isRecordingPath, cleanupRecordings } from "../services/recording-service";
+import { buildQuery, searchRecordings } from "../services/recording-search";
 
 // /__logs           即時 log 網頁
 // /__logs/stream    SSE：先送最近的 log，之後每行即時推送
 // /__recordings/file?project=&path=   看某個側錄檔（網頁上點 log 裡的檔名）
 // POST /__recordings/cleanup { project, keepDays, dryRun }   清除側錄（保留最近 N 天；project 空字串 = 全部專案）
+// /__recordings/search?q=&project=&regex=1&case=1   搜尋所有側錄檔的回應內容（body + 回應 headers）；q 可寫 key:value
+// POST /__recordings/delete { project, path }   刪除一個側錄檔（只接受日期資料夾裡的側錄檔；資料夾空了一起刪）
 // POST /__recordings/pin { project, path }   把側錄檔的 body 存成該 API 的 mock.json，並重啟讓 handler 讀到
 //
 // server 綁在所有網卡上（手機要連），但 log 和側錄檔可能含 token / 個資，所以只准本機開。
@@ -57,6 +60,27 @@ export function createLogRouter(mocksRoot: string): Router {
     res.json({ ok: true });
   });
 
+  router.get("/__recordings/search", localOnly, (req, res) => {
+    const q = String(req.query.q || "");
+    const project = String(req.query.project || "");
+    const known = getKnownProjects();
+    if (!q || q.length > 500 || (project && !known.includes(project))) {
+      res.status(400).json({ error: "參數不合法" });
+      return;
+    }
+    let query: ReturnType<typeof buildQuery>;
+    try {
+      query = buildQuery(q, { regex: req.query.regex === "1", caseSensitive: req.query.case === "1" });
+    } catch (err) {
+      res.status(400).json({ error: `正規表示式錯誤：${(err as Error).message}` });
+      return;
+    }
+    const ids = project ? [project] : known;
+    const started = Date.now();
+    const result = searchRecordings(ids.map((id) => [id, path.join(mocksRoot, id)] as [string, string]), query);
+    res.json({ ...result, ms: Date.now() - started });
+  });
+
   router.get("/__recordings/projects", localOnly, (_req, res) => {
     res.json(getKnownProjects());
   });
@@ -80,6 +104,30 @@ export function createLogRouter(mocksRoot: string): Router {
       console.log(`[Recording] 🧹 清除側錄（${project || "全部專案"}，保留最近 ${keepDays} 天）：刪掉 ${files} 個檔、${days} 個日期資料夾`);
     }
     res.json({ dryRun, days, files });
+  });
+
+  router.post("/__recordings/delete", localOnly, express.json(), (req, res) => {
+    const project = String(req.body?.project || "");
+    const rel = String(req.body?.path || "").replace(/\.json$/, "");
+    if (!getKnownProjects().includes(project) || !SAFE_PATH.test(rel) || rel.split("/").includes("..") || !isRecordingPath(rel)) {
+      res.status(400).json({ error: "參數不合法" });
+      return;
+    }
+    const projectDir = path.join(mocksRoot, project);
+    const file = path.join(projectDir, `${rel}.json`);
+    if (!file.startsWith(projectDir + path.sep) || !fs.existsSync(file)) {
+      res.status(404).json({ error: "找不到檔案" });
+      return;
+    }
+    try {
+      fs.unlinkSync(file);
+      const dayDir = path.dirname(file);
+      if (fs.readdirSync(dayDir).length === 0) fs.rmdirSync(dayDir);
+      console.log(`[${project}] 🗑️ 已刪除側錄檔：${rel}`);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
   });
 
   router.post("/__recordings/pin", localOnly, express.json(), (req, res) => {

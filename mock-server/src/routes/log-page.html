@@ -22,6 +22,8 @@
   body { background: var(--bg); color: var(--fg); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
   header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
   header h1 { font-size: 14px; margin: 0 6px 0 0; font-weight: 600; }
+  button#openSearch { display: inline-flex; align-items: center; gap: 5px; }
+  button#openSearch.on { border-color: var(--accent); color: var(--accent); }
   select, input[type=search], button { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
   input[type=search] { width: 220px; }
   button { cursor: pointer; }
@@ -44,20 +46,71 @@
   .s2 { color: var(--ok); font-weight: 600; } .s4, .s5 { color: var(--err); font-weight: 600; }
   a.rec { color: var(--accent); cursor: pointer; text-decoration: underline; }
   mark { background: var(--mark); color: inherit; }
-  /* 上方分頁：所有分頁同字型、同高度；目前分頁用強調色＋底線 */
-  nav#tabs { display: flex; align-items: stretch; gap: 4px; height: 40px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
-  nav#tabs h1 { display: flex; align-items: center; font-size: 14px; margin: 0 14px 0 0; font-weight: 600; white-space: nowrap; }
+  /* 右邊面板的分頁：同字型、同高度；目前分頁用強調色＋底線 */
   .tab { display: inline-flex; align-items: center; gap: 6px; min-width: 96px; max-width: 240px; height: 100%; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font: 500 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; white-space: nowrap; flex-shrink: 0; }
   .tab:hover { background: var(--hover); color: var(--fg); }
   .tab.active { color: var(--accent); border-bottom-color: var(--accent); background: none; font-weight: 600; }
   .tab .tname { flex: 1; overflow: hidden; text-overflow: ellipsis; text-align: left; }
-  .tab .tdot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; flex-shrink: 0; }
   .tab .tx { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; color: var(--muted); font-size: 13px; line-height: 1; flex-shrink: 0; }
   .tab .tx:hover { background: var(--err-bg); color: var(--err); }
-  body.on-rec header { display: none; }
-  #rec { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  /* 右邊面板（像 DevTools）：log 一直在左邊，面板在右邊，左邊界可拖拉寬度 */
+  #rec { flex: 0 0 auto; display: flex; flex-direction: column; width: var(--side-w, min(46vw, 680px)); min-width: 320px; max-width: 75vw; border-left: 1px solid var(--line); background: var(--panel); position: relative; }
   #rec[hidden], #log[hidden] { display: none; }
-  #rec .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  /* 搜尋回應（仿 DevTools Network 的 Search 面板：左邊一欄） */
+  #search { flex: 0 0 auto; display: flex; flex-direction: column; width: var(--search-w, 300px); min-width: 220px; max-width: 50vw; border-left: 1px solid var(--line); background: var(--panel); position: relative; }
+  #search[hidden], #recBody[hidden] { display: none; }
+  #recBody { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .phead { flex-shrink: 0; display: flex; align-items: stretch; height: 34px; padding: 0 4px 0 8px; border-bottom: 1px solid var(--line); }
+  .ptitle { display: inline-flex; align-items: center; padding: 0 8px; color: var(--accent); font-size: 12px; font-weight: 600; border-bottom: 2px solid var(--accent); }
+  .pclose { margin-left: auto; align-self: center; border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 6px; }
+  .pclose:hover { color: var(--fg); background: var(--hover); }
+  .sfind { flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 6px 8px 4px; }
+  .sbox { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 4px 0 7px; border: 1px solid var(--line); border-radius: 13px; background: var(--bg); color: var(--muted); cursor: text; }
+  .sbox:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent); }
+  .sbox input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--fg); font: 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; padding: 0; }
+  .tg { border: 0; background: none; padding: 1px 4px; border-radius: 4px; color: var(--muted); font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .tg:hover { background: var(--hover); }
+  .tg.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .ib { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; background: none; color: var(--muted); border-radius: 5px; }
+  .ib:hover { background: var(--hover); color: var(--fg); }
+  .ib svg { width: 14px; height: 14px; }
+  .sopt { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px 6px; border-bottom: 1px solid var(--line); }
+  .sopt select { font-size: 12px; padding: 2px 4px; }
+  .sinfo { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #sres { flex: 1; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; display: flex; flex-direction: column; }
+  .sempty { margin: auto; text-align: center; color: var(--muted); font: 12px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; padding: 20px; }
+  .sempty b { display: block; color: var(--fg); font-size: 14px; margin-bottom: 2px; }
+  .sempty p { margin: 4px 0 0; }
+  .shelp { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: baseline; margin: 16px auto 0; max-width: 260px; text-align: left; }
+  .shelp dt, .shelp dd { margin: 0; }
+  .shelp dd { color: var(--muted); }
+  .sempty code { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 5px; border-radius: 4px; background: var(--hover); color: var(--fg); white-space: nowrap; }
+  .snote { margin-top: 14px !important; font-size: 11px; }
+  .sfile { border-bottom: 1px solid var(--line); cursor: pointer; }
+  .sfile .shead { display: flex; gap: 6px; align-items: baseline; white-space: nowrap; min-width: 0; padding: 5px 10px 0; background: var(--panel); }
+  .sfile .shead .sname { overflow: hidden; text-overflow: ellipsis; min-width: 0; font-weight: 600; }
+  .sfile .sp { padding: 0 10px 3px; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--panel); }
+  .sfile .sn { color: var(--muted); margin-left: auto; padding-left: 6px; }
+  .sfile:hover .shead, .sfile:hover .sp, .sfile:hover .sm { background: var(--hover); }
+  .sfile .sm:hover { background: var(--line); }
+  .sm { display: flex; flex-direction: column; padding: 2px 10px 2px 20px; }
+  /* 路徑太長時從前面省略，保留最後的欄位名 */
+  .sm .spath { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  .sm .spath > span { direction: ltr; unicode-bidi: bidi-override; }
+  .sm .stext { white-space: pre-wrap; word-break: break-all; }
+  .sm.key .stext { color: #8a3ffc; }
+  .smore { padding: 2px 10px 6px 20px; color: var(--muted); font-size: 11px; }
+  .pres { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
+  .pres:hover, .pres.drag { background: var(--accent); opacity: .35; }
+  kbd { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 4px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; color: var(--muted); }
+  @keyframes flash { 0%, 60% { background: var(--mark); } 100% { background: transparent; } }
+  .jv .flash > summary, .jv .jline.flash { animation: flash 1.8s ease-out; border-radius: 3px; }
+  #sideTabs { display: flex; flex-shrink: 0; align-items: stretch; gap: 2px; height: 34px; padding: 0 8px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
+  #sideTabs .tab { min-width: 80px; max-width: 200px; }
+  #resizer { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
+  #resizer:hover, #resizer.drag { background: var(--accent); opacity: .35; }
+  body.resizing { user-select: none; cursor: col-resize; }
+  #rec .bar { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
   #rec .bar code { flex: 1; min-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
   #rec #dJson { flex: 1; margin: 0; overflow: auto; padding: 10px 14px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: normal; word-break: break-all; }
   .empty { color: var(--muted); padding: 24px 14px; }
@@ -98,6 +151,8 @@
   #ctx .ci:disabled { color: var(--muted); opacity: .5; cursor: default; }
   #ctx .ci small { color: inherit; opacity: .6; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #ctx hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+  .sfile.ctx-on { outline: 1px solid var(--accent); outline-offset: -1px; }
+  #ctx .ci.danger:hover:not(:disabled) { background: var(--err); }
   .jv .ctx-on > summary, .jv .jline.ctx-on { background: var(--hover); outline: 1px solid var(--accent); border-radius: 3px; }
   #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; padding: 6px 14px; border-radius: 6px; background: var(--fg); color: var(--bg); font-size: 12px; opacity: 0; transition: opacity .15s; pointer-events: none; }
   #toast.show { opacity: .92; }
@@ -108,30 +163,29 @@
   button.ic svg { width: 13px; height: 13px; }
   .row .x .jv, .row .x .jv * { font-weight: 400; }
   @media (max-width: 760px) {
+    #rec, #search { position: fixed; inset: 0; width: auto; max-width: none; z-index: 5; }
     input[type=search] { width: 100%; }
     .row { grid-template-columns: 1fr; gap: 0; }
   }
 </style>
 </head>
 <body>
-<nav id="tabs">
-  <h1>mock-server</h1>
-  <button class="tab active" data-tab="log"><span class="tdot"></span><span class="tname">即時 log</span></button>
-</nav>
 <header>
+  <h1>mock-server</h1>
   <select id="project" title="專案"><option value="">全部專案</option></select>
   <select id="level" title="層級">
     <option value="">全部層級</option>
     <option value="warn">警告 + 錯誤</option>
     <option value="error">只看錯誤</option>
   </select>
-  <input id="q" type="search" placeholder="搜尋（例：Recording、PaymentRecharge）">
+  <input id="q" type="search" placeholder="篩選 log（例：Recording、PaymentRecharge）">
   <label><input type="checkbox" id="showDetail" checked> 顯示 headers / payload</label>
   <label><input type="checkbox" id="follow" checked> 自動捲到底</label>
   <button id="copyAll" title="複製目前畫面上（符合篩選）的所有 log">複製全部</button>
   <button id="pause">暫停</button>
   <button id="clear" title="清空 server 端保留的 log">清空</button>
   <button id="cleanRec" title="刪除舊的側錄檔">清除側錄…</button>
+  <button id="openSearch" title="搜尋所有側錄檔的回應內容（⌘/Ctrl + Shift + F）"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>搜尋回應</button>
   <span class="spacer"></span>
   <span class="status" id="status">連線中…</span>
 </header>
@@ -150,7 +204,26 @@
       </div>
     </form>
   </dialog>
+  <aside id="search" hidden>
+    <div class="phead"><span class="ptitle">搜尋回應</span><button class="pclose" id="sClose" title="關閉搜尋">×</button></div>
+    <div class="sfind">
+      <label class="sbox">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+        <input id="sq" type="text" placeholder="搜尋文字，或 key:value" autocomplete="off" spellcheck="false">
+        <button class="tg" id="sRegex" title="正規表示式">.*</button>
+        <button class="tg" id="sCase" title="區分大小寫">Aa</button>
+      </label>
+      <button class="ib" id="sGo" title="重新搜尋"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.5V5h-2.5"/></svg></button>
+      <button class="ib" id="sClear" title="清除搜尋結果"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></svg></button>
+    </div>
+    <div class="sopt"><select id="sProject" title="專案"><option value="">全部專案</option></select><span class="sinfo" id="sInfo"></span></div>
+    <div id="sres"></div>
+    <div class="pres" id="sResizer" title="拖拉調整寬度"></div>
+  </aside>
   <section id="rec" hidden>
+    <div id="resizer" title="拖拉調整寬度"></div>
+    <div id="sideTabs"></div>
+    <div id="recBody">
     <div class="bar">
       <code id="dName"></code>
       <button id="dExpand" title="展開 / 收合所有層級">全部展開</button>
@@ -161,6 +234,7 @@
       <button id="dClose">關閉分頁</button>
     </div>
     <div id="dJson" class="jv"></div>
+    </div>
   </section>
 </main>
 <div id="ctx" hidden></div>
@@ -383,74 +457,152 @@
     all = []; pending = []; redraw();
   };
 
-  // ---- 側錄檔：每筆開一個上方分頁 ----
-  const tabsEl = $("tabs");
-  let recTabs = [], active = "log", tabSeq = 0;
-  const curTab = () => recTabs.find((t) => t.id === active) || null;
+  // ---- 版面：左邊 log；右邊是搜尋面板 + 側錄檔面板（每個打開的側錄檔一個分頁），兩塊並排 ----
+  const sideTabsEl = $("sideTabs");
+  let recTabs = [], tabSeq = 0;
+  let panel = null;        // 右邊面板目前顯示的側錄分頁 id；null = 面板收起
+  let searchOpen = true;   // 搜尋面板有沒有開著（預設打開）
+  const curTab = () => recTabs.find((t) => t.id === panel) || null;
+  const recShown = (t) => t && t.id === panel;
 
   function drawTabs() {
-    tabsEl.querySelectorAll(".tab[data-rec]").forEach((b) => b.remove());
-    for (const t of recTabs) {
+    sideTabsEl.textContent = "";
+    const add = (id, html, title) => {
       const b = document.createElement("button");
-      b.className = "tab"; b.dataset.tab = t.id; b.dataset.rec = "1"; b.title = `${t.project} / ${t.p}`;
-      b.innerHTML = `<span class="tname">${esc(t.p.split("/")[0].replace(/^api(AppService)?/, ""))} · ${esc(t.p.split("/").pop())}</span><span class="tx" title="關閉分頁">×</span>`;
-      tabsEl.appendChild(b);
+      b.className = "tab" + (id === panel ? " active" : ""); b.dataset.tab = id;
+      if (title) b.title = title;
+      b.innerHTML = `${html}<span class="tx" title="關閉分頁">×</span>`;
+      sideTabsEl.appendChild(b);
+    };
+    for (const t of recTabs) {
+      add(t.id, `<span class="tname">${esc(t.p.split("/")[0].replace(/^api(AppService)?/, ""))} · ${esc(t.p.split("/").pop())}</span>`, `${t.project} / ${t.p}`);
     }
-    tabsEl.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === active));
+    $("openSearch").classList.toggle("on", searchOpen);
   }
   function setExpandLabel(t) { $("dExpand").textContent = t && t.expanded ? "全部收合" : "全部展開"; }
   function showRec(t) {
+    if (!t) return;
     $("dName").textContent = `${t.project} / ${t.p}`;
     $("dBody").classList.toggle("on", t.bodyOnly);
     setExpandLabel(t);
     if (t.json === undefined) { $("dJson").textContent = "讀取中…"; return; }
     $("dJson").innerHTML = t.error ? esc(t.error) : jsonRoot(t.json);
     if (t.expanded) $("dJson").querySelectorAll("details").forEach((d) => (d.open = true));
+    if (t.focus) { focusNode(t.focus); t.focus = null; }
+  }
+  function focusNode(path) {
+    // 路徑上的每一層都打開，再捲過去閃一下
+    const want = new Set(path.map((_, i) => JSON.stringify(path.slice(0, i))));
+    $("dJson").querySelectorAll("details[data-p]").forEach((d) => { if (want.has(d.dataset.p)) d.open = true; });
+    const target = [...$("dJson").querySelectorAll("[data-p]")].find((el) => el.dataset.p === JSON.stringify(path));
+    if (!target) return;
+    target.scrollIntoView({ block: "center" });
+    target.classList.remove("flash"); void target.offsetWidth; target.classList.add("flash");
   }
   async function load(t) {
     t.json = undefined; t.error = null;
-    if (active === t.id) showRec(t);
+    if (recShown(t)) showRec(t);
     try {
       const r = await fetch(`/__recordings/file?project=${encodeURIComponent(t.project)}&path=${encodeURIComponent(t.p)}${t.bodyOnly ? "&body=1" : ""}`);
       t.json = await r.json();
     } catch (err) { t.json = null; t.error = String(err); }
-    if (active === t.id) showRec(t);
+    if (recShown(t)) showRec(t);
+  }
+  function layout() {
+    $("rec").hidden = !panel;
+    $("search").hidden = !searchOpen;
+    clampSides(searchOpen && !panel ? "search" : "rec");
+    drawTabs();
+    if (panel) showRec(curTab());
   }
   function activate(id) {
-    active = id;
-    const onLog = id === "log";
-    document.body.classList.toggle("on-rec", !onLog);
-    $("log").hidden = !onLog; $("rec").hidden = onLog;
-    drawTabs();
-    if (onLog) { if ($("follow").checked) logEl.scrollTop = logEl.scrollHeight; }
-    else showRec(curTab());
+    panel = id;
+    layout();
+  }
+  function openSearch() {
+    searchOpen = true;
+    layout();
+    $("sq").focus(); $("sq").select();
+  }
+  function closeSearch() {
+    searchOpen = false;
+    layout();
   }
   function closeTab(id) {
     const i = recTabs.findIndex((t) => t.id === id);
     if (i < 0) return;
     recTabs.splice(i, 1);
-    if (active === id) activate(recTabs[i] ? recTabs[i].id : recTabs[i - 1] ? recTabs[i - 1].id : "log");
-    else drawTabs();
-  }
-  function openRec(project, p) {
-    let t = recTabs.find((x) => x.project === project && x.p === p);
-    if (!t) {
-      t = { id: `r${++tabSeq}`, project, p, bodyOnly: false, expanded: true };
-      recTabs.push(t);
-      load(t);
+    if (panel === id) {
+      const next = recTabs[i] || recTabs[i - 1] || null;
+      panel = next ? next.id : null;
     }
-    activate(t.id);
+    layout();
   }
-  tabsEl.addEventListener("click", (ev) => {
+  // focus：從搜尋結果點進來時，要捲到並閃一下的節點路徑
+  function openRec(project, p, focus) {
+    let t = recTabs.find((x) => x.project === project && x.p === p);
+    const isNew = !t;
+    if (!t) { t = { id: `r${++tabSeq}`, project, p, bodyOnly: false, expanded: true }; recTabs.push(t); }
+    t.focus = focus || null;
+    if (focus && t.bodyOnly) { t.bodyOnly = false; activate(t.id); load(t); return; }
+    activate(t.id);
+    if (isNew) load(t);
+  }
+  $("openSearch").onclick = () => (searchOpen ? closeSearch() : openSearch());
+  $("sClose").onclick = closeSearch;
+  sideTabsEl.addEventListener("click", (ev) => {
     const b = ev.target.closest(".tab");
     if (!b) return;
     if (ev.target.closest(".tx")) closeTab(b.dataset.tab);
     else activate(b.dataset.tab);
   });
-  tabsEl.addEventListener("auxclick", (ev) => { // 中鍵關分頁
-    const b = ev.target.closest(".tab[data-rec]");
+  sideTabsEl.addEventListener("auxclick", (ev) => { // 中鍵關分頁
+    const b = ev.target.closest(".tab");
     if (b && ev.button === 1) closeTab(b.dataset.tab);
   });
+  // 面板寬度：拖拉左邊界，記在 localStorage（搜尋面板和側錄檔面板都在右邊，各自拉自己的左邊界）
+  // 右邊兩塊（搜尋 + 側錄檔）加起來最多佔全寬的 75%，log 至少留 25%
+  const SIDE_MAX = 0.75;
+  const paneW = (el) => (el.hidden ? 0 : el.getBoundingClientRect().width);
+  function setW(el, cssVar, w) { document.body.style.setProperty(cssVar, Math.round(w) + "px"); }
+  function clampSides(prefer) {
+    const max = innerWidth * SIDE_MAX;
+    const s = $("search"), r = $("rec");
+    let sw = paneW(s), rw = paneW(r);
+    if (sw + rw <= max + 1) return;
+    // 先縮「不是剛被調整的那塊」，縮到最小寬度還不夠再縮另一塊
+    const order = prefer === "search" ? ["rec", "search"] : ["search", "rec"];
+    for (const name of order) {
+      const over = sw + rw - max;
+      if (over <= 0) break;
+      if (name === "search" && sw) { sw = Math.max(220, sw - over); setW(s, "--search-w", sw); }
+      if (name === "rec" && rw) { rw = Math.max(320, rw - over); setW(r, "--side-w", rw); }
+    }
+  }
+  addEventListener("resize", () => clampSides());
+  function resizable(handle, pane, cssVar, key, min, maxRatio) {
+    const saved = Number(localStorage.getItem(key));
+    if (saved) document.body.style.setProperty(cssVar, saved + "px");
+    handle.addEventListener("mousedown", (ev) => {
+      ev.preventDefault();
+      handle.classList.add("drag"); document.body.classList.add("resizing");
+      const right0 = pane.getBoundingClientRect().right;
+      const move = (e) => {
+        const other = pane === $("rec") ? paneW($("search")) : paneW($("rec"));
+        const cap = Math.min(innerWidth * maxRatio, innerWidth * SIDE_MAX - other);
+        document.body.style.setProperty(cssVar, Math.max(min, Math.min(cap, right0 - e.clientX)) + "px");
+      };
+      const up = () => {
+        handle.classList.remove("drag"); document.body.classList.remove("resizing");
+        removeEventListener("mousemove", move); removeEventListener("mouseup", up);
+        localStorage.setItem(key, String(Math.round(pane.getBoundingClientRect().width)));
+      };
+      addEventListener("mousemove", move); addEventListener("mouseup", up);
+    });
+  }
+  resizable($("resizer"), $("rec"), "--side-w", "recSideW", 320, 0.7);
+  resizable($("sResizer"), $("search"), "--search-w", "searchW", 220, 0.5);
+  layout();
   logEl.addEventListener("click", (ev) => {
     const a = ev.target.closest("a.rec");
     if (a) openRec(a.dataset.project, a.dataset.path);
@@ -463,7 +615,7 @@
     setExpandLabel(t);
   };
   $("dCopyJson").onclick = () => { const t = curTab(); if (t && t.json != null) copyText($("dCopyJson"), JSON.stringify(t.json, null, 2)); };
-  $("dClose").onclick = () => { if (curTab()) closeTab(active); };
+  $("dClose").onclick = () => { if (curTab()) closeTab(panel); };
   $("dPin").onclick = async () => {
     const cur = curTab();
     if (!cur) return;
@@ -548,7 +700,50 @@
   function copyAndToast(text, what) {
     writeClipboard(text).then(() => toast(`已複製${what}`), () => alert("複製失敗，瀏覽器不允許存取剪貼簿"));
   }
+  function placeCtx(ev) {
+    ctx.hidden = false;
+    const r = ctx.getBoundingClientRect();
+    ctx.style.left = Math.min(ev.clientX, innerWidth - r.width - 8) + "px";
+    ctx.style.top = Math.min(ev.clientY, innerHeight - r.height - 8) + "px";
+  }
+  async function deleteRecording(h) {
+    const r = await fetch("/__recordings/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project: h.project, path: h.file }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { alert(`刪除失敗：${j.error || r.status}`); return; }
+    // 搜尋結果拿掉這塊；有開著的分頁一起關
+    const hits = $("sres")._hits || [];
+    const idx = hits.indexOf(h);
+    const block = idx >= 0 && $("sres").querySelector(`.sfile[data-h="${idx}"]`);
+    if (block) block.remove();
+    h.deleted = true;
+    const open = recTabs.find((t) => t.project === h.project && t.p === h.file);
+    if (open) closeTab(open.id);
+    const left = hits.filter((x) => !x.deleted).length;
+    if (!left) $("sres").innerHTML = '<div class="sempty"><b>沒有搜尋結果</b></div>';
+    else $("sInfo").textContent = `${left} 檔`;
+    toast(`已刪除 ${h.file.split("/").slice(1).join("/")}`);
+  }
   document.addEventListener("contextmenu", (ev) => {
+    // 搜尋結果的檔案區塊：打開 / 複製名稱 / 刪除
+    const sf = ev.target.closest(".sfile");
+    if (sf) {
+      ev.preventDefault();
+      hideCtx();
+      const h = ($("sres")._hits || [])[Number(sf.dataset.h)];
+      if (!h) return;
+      ctxTarget = { el: sf, rec: h };
+      sf.classList.add("ctx-on");
+      ctx.innerHTML =
+        `<button class="ci" data-act="rec-open"><span>打開側錄檔</span></button>` +
+        `<button class="ci" data-act="rec-name"><span>複製名稱</span><small>${esc(h.file.split("/").slice(1).join("/"))}</small></button>` +
+        `<hr><button class="ci danger" data-act="rec-del"><span>移除此側錄檔</span></button>`;
+      placeCtx(ev);
+      return;
+    }
     const el = ev.target.closest(".jv [data-p]");
     const rootEl = el && el.closest("[data-root]");
     if (!el || !rootEl) { hideCtx(); return; } // 樹以外照常用瀏覽器選單
@@ -581,6 +776,14 @@
   ctx.addEventListener("click", (ev) => {
     const b = ev.target.closest(".ci");
     if (!b || b.disabled || !ctxTarget) return;
+    if (ctxTarget.rec) {
+      const h = ctxTarget.rec;
+      hideCtx();
+      if (b.dataset.act === "rec-open") openRec(h.project, h.file, h.matches[0] && h.matches[0].path);
+      else if (b.dataset.act === "rec-name") copyAndToast(h.file.split("/").slice(1).join("/"), "名稱");
+      else if (b.dataset.act === "rec-del") deleteRecording(h);
+      return;
+    }
     const { el, path, v } = ctxTarget;
     const key = path[path.length - 1];
     switch (b.dataset.act) {
@@ -599,6 +802,75 @@
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") hideCtx(); });
   window.addEventListener("blur", hideCtx);
   document.addEventListener("scroll", hideCtx, true);
+
+  // ---- 搜尋回應 ----
+  let searchSeq = 0;
+  async function runSearch() {
+    const qv = $("sq").value;
+    if (!qv) { clearSearch(); return; }
+    const seq = ++searchSeq;
+    $("sInfo").textContent = "搜尋中…";
+    const qs = new URLSearchParams({ q: qv, project: $("sProject").value, regex: $("sRegex").classList.contains("on") ? "1" : "", case: $("sCase").classList.contains("on") ? "1" : "" });
+    let j;
+    try { j = await fetch(`/__recordings/search?${qs}`).then((r) => r.json()); }
+    catch (err) { j = { error: String(err) }; }
+    if (seq !== searchSeq) return; // 已經有更新的搜尋
+    if (j.error) { $("sInfo").textContent = ""; $("sres").innerHTML = `<div class="sempty"><b>搜尋失敗</b>${esc(j.error)}</div>`; return; }
+    const total = j.hits.reduce((n, h) => n + h.matches.length, 0);
+    $("sInfo").textContent = j.hits.length ? `${j.hits.length} 檔 · ${total}${j.hits.some((h) => h.more) ? "+" : ""} 處${j.truncated ? " · 只列最新的" : ""}` : "";
+    $("sInfo").title = `掃了 ${j.scanned} 個側錄檔，${j.ms}ms`;
+    if (!j.hits.length) { $("sres").innerHTML = `<div class="sempty"><b>沒有搜尋結果</b>掃了 ${j.scanned} 個側錄檔</div>`; $("sres")._hits = []; return; }
+    const hl = (m) => esc(m.text.slice(0, m.at[0])) + `<mark>${esc(m.text.slice(m.at[0], m.at[1]))}</mark>` + esc(m.text.slice(m.at[1]));
+    $("sres").innerHTML = j.hits.map((h, hi) => {
+      const st = String(h.status);
+      const name = h.file.split("/")[0].replace(/^api(AppService)?/, "");
+      return `<div class="sfile" data-h="${hi}" title="點一下打開這個側錄檔"><div class="shead"><span class="m-${esc(h.method)}">${esc(h.method)}</span> <span class="sname">${esc(name)}</span>` +
+        ` <span class="s${st[0]}">${esc(st)}</span><span class="sn">${h.matches.length}${h.more ? "+" : ""}</span></div>` +
+        `<div class="sp">${esc(h.project)} · ${esc(h.file.split("/").slice(1).join("/"))}</div>` +
+        h.matches.map((m, mi) => `<div class="sm${m.key ? " key" : ""}" data-h="${hi}" data-m="${mi}" title="${esc(fmtPath(m.path))}">` +
+          `<span class="spath"><span>${esc(fmtPath(m.path.slice(1)))}</span></span><span class="stext">${hl(m)}</span></div>`).join("") +
+        (h.more ? `<div class="smore">還有更多符合的地方，點開檔案用頁面搜尋看</div>` : "") +
+        `</div>`;
+    }).join("");
+    $("sres")._hits = j.hits;
+  }
+  function clearSearch() {
+    ++searchSeq;
+    $("sres").innerHTML = '<div class="sempty"><b>沒有搜尋結果</b><p>輸入後按 ↩ 搜尋<br>範圍：所有側錄檔的回應 body 和回應 headers</p>' +
+      '<dl class="shelp">' +
+      '<dt><code>keyword</code></dt><dd>找含有這段文字的欄位名稱或值</dd>' +
+      '<dt><code>key:value</code></dt><dd>欄位 key 的值包含 value</dd>' +
+      '<dt><code>key:"value"</code></dt><dd>加雙引號：值完全相同</dd>' +
+      '<dt><code>key:</code></dt><dd>只要有這個欄位就算</dd>' +
+      '</dl><p class="snote"><code>=</code> 和 <code>:</code> 都可以；開啟 <code>.*</code> 時不解析 key:value</p></div>';
+    $("sres")._hits = []; $("sInfo").textContent = "";
+  }
+  clearSearch();
+  $("sq").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") runSearch();
+    else if (ev.key === "Escape") closeSearch();
+  });
+  $("sGo").onclick = runSearch;
+  $("sClear").onclick = () => { $("sq").value = ""; clearSearch(); $("sq").focus(); };
+  for (const id of ["sRegex", "sCase"]) {
+    $(id).onclick = (ev) => { ev.preventDefault(); $(id).classList.toggle("on"); if ($("sq").value) runSearch(); };
+  }
+  $("sProject").addEventListener("change", () => { if ($("sq").value) runSearch(); });
+  $("sres").addEventListener("click", (ev) => {
+    // 點命中那一行 → 跳到那個欄位；點檔案區塊其他地方 → 打開檔案並跳到第一個命中
+    const block = ev.target.closest(".sfile");
+    if (!block) return;
+    const h = $("sres")._hits[Number(block.dataset.h)];
+    const m = ev.target.closest(".sm");
+    openRec(h.project, h.file, h.matches[m ? Number(m.dataset.m) : 0].path);
+  });
+  fetch("/__recordings/projects").then((r) => r.json()).then((list) => { for (const id of list) $("sProject").add(new Option(id, id)); }).catch(() => {});
+  document.addEventListener("keydown", (ev) => {
+    if ((ev.metaKey || ev.ctrlKey) && ev.shiftKey && ev.key.toLowerCase() === "f") {
+      ev.preventDefault();
+      openSearch();
+    }
+  });
 
   connect();
 })();
